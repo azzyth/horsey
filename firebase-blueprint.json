@@ -1,0 +1,76 @@
+{
+  "databaseId": "horsey-db",
+  "collections": {
+    "servers": {
+      "description": "Public starter niche communities and cached ASCII-art emoji recipes (server-seeded).",
+      "fields": {
+        "id": { "type": "string", "required": true, "maxLength": 40 },
+        "name": { "type": "string", "required": true, "maxLength": 80 },
+        "shortName": { "type": "string", "required": true, "maxLength": 32 },
+        "side": { "type": "string", "required": true, "enum": ["media", "activity"] },
+        "template": { "type": "string", "required": true, "enum": ["hybrid", "activity", "gear"] },
+        "emoji": { "type": "string", "required": true, "maxLength": 12 },
+        "iconKey": { "type": "string", "required": true, "maxLength": 32 },
+        "accentHex": { "type": "string", "required": true, "maxLength": 12 },
+        "description": { "type": "string", "required": true, "maxLength": 300 },
+        "memberCount": { "type": "number", "required": true },
+        "isStarter": { "type": "boolean", "required": true },
+        "channels": { "type": "array", "required": true, "maxItems": 20 }
+      }
+    },
+    "users": {
+      "description": "PII-free public member profiles for chat badges and streak rings.",
+      "fields": {
+        "uid": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "displayName": { "type": "string", "required": true, "maxLength": 64 },
+        "photoURL": { "type": "string", "required": false, "maxLength": 500 },
+        "trustTier": { "type": "string", "required": true, "enum": ["lobby", "newcomer", "provisional", "verified", "core", "flagged"] },
+        "streakDays": { "type": "number", "required": true },
+        "streakPct": { "type": "number", "required": true },
+        "lastProofAt": { "type": "string", "required": false, "maxLength": 64 },
+        "joinedAt": { "type": "string", "required": true, "maxLength": 64 },
+        "updatedAt": { "type": "string", "required": true, "maxLength": 64 }
+      }
+    },
+    "messages": {
+      "description": "Hybrid community chat messages (public lobby + verified inner channels). Written via verified backend to prevent badge spoofing.",
+      "fields": {
+        "serverId": { "type": "string", "required": true, "maxLength": 40 },
+        "channelId": { "type": "string", "required": true, "maxLength": 40 },
+        "authorId": { "type": "string", "required": true, "maxLength": 128 },
+        "authorName": { "type": "string", "required": true, "maxLength": 64 },
+        "authorAvatar": { "type": "string", "required": false, "maxLength": 500 },
+        "authorTier": { "type": "string", "required": true, "enum": ["lobby", "newcomer", "provisional", "verified", "core", "flagged"] },
+        "isVerifiedChannel": { "type": "boolean", "required": true },
+        "text": { "type": "string", "required": true, "maxLength": 1000 },
+        "createdAt": { "type": "string", "required": true, "maxLength": 64 }
+      }
+    },
+    "proofs": {
+      "description": "Private proof vault records storing only perceptual hashes, plain-language reasons, confidence, and 7-day purge date (never public raw photos).",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "serverId": { "type": "string", "required": true, "maxLength": 40 },
+        "mode": { "type": "string", "required": true, "enum": ["camera", "screenshot", "digital_api", "android_usage"] },
+        "verdictTier": { "type": "string", "required": true, "enum": ["lobby", "newcomer", "provisional", "verified", "core", "flagged"] },
+        "confidence": { "type": "number", "required": true },
+        "reasons": { "type": "array", "required": true, "maxItems": 6 },
+        "pHash": { "type": "string", "required": true, "maxLength": 64 },
+        "showcased": { "type": "boolean", "required": true },
+        "rawPurgeAt": { "type": "string", "required": true, "maxLength": 64 },
+        "createdAt": { "type": "string", "required": true, "maxLength": 64 }
+      }
+    },
+    "appeals": {
+      "description": "1-tap human appeal requests submitted by owners when ML flags or misclassifies a proof.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "proofId": { "type": "string", "required": true, "maxLength": 128 },
+        "serverId": { "type": "string", "required": true, "maxLength": 40 },
+        "note": { "type": "string", "required": true, "maxLength": 600 },
+        "status": { "type": "string", "required": true, "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "required": true, "maxLength": 64 }
+      }
+    }
+  }
+}

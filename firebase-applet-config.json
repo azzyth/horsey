@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyBecGbjaIMAoo6TwuYusMQ4GTNxDrYSDOY",
+  "appId": "1:184509933657:web:1664e3bdeda4ef8df7a948",
+  "authDomain": "snappy-tribute-24flp.firebaseapp.com",
+  "messagingSenderId": "184509933657",
+  "projectId": "snappy-tribute-24flp",
+  "projectNumber": "184509933657",
+  "storageBucket": "snappy-tribute-24flp.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "horsey-db"
+}
