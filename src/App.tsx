@@ -39,6 +39,7 @@ import type {
   ChatMessage,
   CommunityServer,
   MemberProfile,
+  ProofChallenge,
   ProofRecord,
   TrustTier,
 } from './types';
@@ -323,13 +324,38 @@ export default function App() {
     setShowProofModal(true);
   };
 
+  const handleRequestChallenge = useCallback(
+    async (serverId: string, mode: 'camera' | 'digital_api'): Promise<ProofChallenge> => {
+      const current = auth.currentUser;
+      if (!current) throw new Error('Sign in with Google to verify.');
+      const token = await current.getIdToken();
+      const res = await fetch('/api/challenge', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ serverId, mode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data.challenge as ProofChallenge;
+    },
+    []
+  );
+
   const handleSubmitProof = async (payload: {
     serverId: string;
     mode: 'camera' | 'screenshot' | 'digital_api' | 'android_usage';
+    challengeId?: string;
+    isGalleryUpload?: boolean;
     mimeType?: string;
     byteSize?: number;
     luminanceGrid?: number[];
     livenessDelta?: number;
+    panShiftX?: number;
+    gyroDeltaGamma?: number;
+    hasGyro?: boolean;
     provider?: string;
     handle?: string;
     isNewcomerSelfReport?: boolean;
@@ -905,6 +931,7 @@ export default function App() {
         <ProofModal
           server={activeServer}
           onClose={() => setShowProofModal(false)}
+          onRequestChallenge={handleRequestChallenge}
           onSubmitProof={handleSubmitProof}
           onSubmitAppeal={handleSubmitAppeal}
         />

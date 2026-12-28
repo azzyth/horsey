@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeLuminanceGrid,
   computeNextStreak,
-  computePerceptualHash as rawHash,
+  computePerceptualHash,
   evaluateProof as rawEvaluateProof,
   hammingHex,
+  makeChallenge,
+  validateDirectionalPan,
 } from '../lib/proofEngine.js';
 import { resolveAsciiEmojiRecipe } from '../lib/asciiEmoji.js';
 
-const computePerceptualHash = rawHash as unknown as (args: Record<string, unknown>) => string;
 const evaluateProof = rawEvaluateProof as unknown as (args: Record<string, unknown>) => {
   verdictTier: string;
   confidence: number;
@@ -26,7 +27,7 @@ function texturedGrid(seed = 10, size = 16): number[] {
   return out;
 }
 
-describe('proofEngine', () => {
+describe('proofEngine 0.20v', () => {
   it('computes identical dHash and flags duplicate uploads', () => {
     const grid = texturedGrid(3);
     const hash = computePerceptualHash({ luminanceGrid: grid });
@@ -44,32 +45,80 @@ describe('proofEngine', () => {
   });
 
   it('welcomes day-1 newcomers separately from flagged spoofs', () => {
-    const grid = texturedGrid(7);
     const res = evaluateProof({
       mode: 'camera',
       byteSize: 220_000,
-      luminanceGrid: grid,
+      luminanceGrid: texturedGrid(7),
       livenessDelta: 0.08,
+      challengeDirection: 'right',
+      panShiftX: 0.05,
       isNewcomerProfile: true,
       currentStreakDays: 0,
     });
     expect(res.verdictTier).toBe('newcomer');
-    expect(res.confidence).toBeGreaterThanOrEqual(68);
+    expect(res.confidence).toBeGreaterThanOrEqual(70);
   });
 
-  it('caps selective screenshots cleanly at provisional', () => {
-    const res = evaluateProof({
-      mode: 'screenshot',
-      byteSize: 95_000,
+  it('caps gallery uploads and screenshots strictly at provisional', () => {
+    const gallery = evaluateProof({
+      mode: 'camera',
+      isGalleryUpload: true,
+      byteSize: 195_000,
       luminanceGrid: texturedGrid(12),
     });
-    expect(res.verdictTier).toBe('provisional');
+    expect(gallery.verdictTier).toBe('provisional');
+    expect(gallery.reasons[0].toLowerCase()).toContain('gallery');
+
+    const shot = evaluateProof({
+      mode: 'screenshot',
+      byteSize: 95_000,
+      luminanceGrid: texturedGrid(14),
+    });
+    expect(shot.verdictTier).toBe('provisional');
+  });
+
+  it('creates single-use challenges with bioCode and direction', () => {
+    const cam = makeChallenge({ ownerId: 'u1', serverId: 'manga', mode: 'camera', nowMs: 1000 });
+    expect(['left', 'right']).toContain(cam.direction);
+    expect(cam.bioCode).toMatch(/^horsey-[A-Z0-9]{4}$/);
+    expect(cam.used).toBe(false);
+    expect(Date.parse(cam.expiresAt) - 1000).toBe(60_000);
+
+    const api = makeChallenge({ ownerId: 'u1', serverId: 'ai-ml', mode: 'digital_api', nowMs: 1000 });
+    expect(Date.parse(api.expiresAt) - 1000).toBe(10 * 60_000);
+  });
+
+  it('validates directional pan and blocks static phone gyro spoofs', () => {
+    expect(validateDirectionalPan({ direction: 'left', panShiftX: -0.04, hasGyro: false }).ok).toBe(true);
+    expect(validateDirectionalPan({ direction: 'right', panShiftX: -0.05, livenessDelta: 0.01 }).ok).toBe(false);
+    expect(
+      validateDirectionalPan({ direction: 'right', panShiftX: 0.06, hasGyro: true, gyroDeltaGamma: 0.2 }).ok
+    ).toBe(false);
+    expect(
+      validateDirectionalPan({ direction: 'right', panShiftX: 0.06, hasGyro: true, gyroDeltaGamma: 7.5 }).ok
+    ).toBe(true);
+  });
+
+  it('requires bio-code match for full verified digital handles', () => {
+    const missing = evaluateProof({
+      mode: 'digital_api',
+      bioCodeMatched: false,
+      digitalTelemetry: { verifiedHandle: true, activeDays: 20, totalCount: 50, accountAgeDays: 200 },
+    });
+    expect(missing.verdictTier).toBe('provisional');
+    expect(missing.reasons[0].toLowerCase()).toContain('bio');
+
+    const matched = evaluateProof({
+      mode: 'digital_api',
+      bioCodeMatched: true,
+      digitalTelemetry: { verifiedHandle: true, activeDays: 20, totalCount: 50, accountAgeDays: 200 },
+    });
+    expect(matched.verdictTier).toBe('verified');
   });
 
   it('flags severe glare frames with plain-language advice', () => {
     const glareGrid = Array.from({ length: 256 }, (_, i) => (i % 2 === 0 ? 252 : 120));
-    const stats = analyzeLuminanceGrid(glareGrid);
-    expect(stats.glareRatio).toBeGreaterThan(0.32);
+    expect(analyzeLuminanceGrid(glareGrid).glareRatio).toBeGreaterThan(0.32);
 
     const res = evaluateProof({
       mode: 'camera',

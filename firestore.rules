@@ -90,6 +90,12 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /challenges/{challengeId} {
+      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

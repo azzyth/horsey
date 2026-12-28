@@ -71,6 +71,19 @@
         "status": { "type": "string", "required": true, "enum": ["open", "resolved"] },
         "createdAt": { "type": "string", "required": true, "maxLength": 64 }
       }
+    },
+    "challenges": {
+      "description": "Single-use 60s camera / 10m digital bio-code verification nonces (owner-read, server-write only).",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "serverId": { "type": "string", "required": true, "maxLength": 40 },
+        "mode": { "type": "string", "required": true, "enum": ["camera", "digital_api"] },
+        "direction": { "type": "string", "required": true, "enum": ["left", "right"] },
+        "bioCode": { "type": "string", "required": true, "maxLength": 20 },
+        "used": { "type": "boolean", "required": true },
+        "expiresAt": { "type": "string", "required": true, "maxLength": 64 },
+        "createdAt": { "type": "string", "required": true, "maxLength": 64 }
+      }
     }
   }
 }

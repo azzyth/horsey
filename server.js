@@ -7,7 +7,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { STARTER_SERVERS, SEED_MESSAGES } from './lib/seedData.js';
 import { resolveAsciiEmojiRecipe } from './lib/asciiEmoji.js';
-import { computeNextStreak, evaluateProof } from './lib/proofEngine.js';
+import { computeNextStreak, evaluateProof, makeChallenge } from './lib/proofEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(__dirname, 'firebase-applet-config.json');
@@ -58,18 +58,19 @@ async function requireAuth(req, res) {
   }
 }
 
-async function fetchPublicDigitalTelemetry(provider, handle) {
+async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '') {
   const safeHandle = String(handle || '').trim();
   if (!/^[a-zA-Z0-9_-]{1,39}$/.test(safeHandle)) {
     throw new Error('Enter a valid public username (letters, numbers, -, _).');
   }
+  const needle = String(expectedBioCode || '').trim().toLowerCase();
 
   if (provider === 'github') {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
       const res = await fetch(`https://api.github.com/users/${encodeURIComponent(safeHandle)}`, {
-        headers: { 'User-Agent': 'horsey-app/0.10', Accept: 'application/vnd.github+json' },
+        headers: { 'User-Agent': 'horsey-app/0.20', Accept: 'application/vnd.github+json' },
         signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(`GitHub user "${safeHandle}" not found.`);
@@ -79,8 +80,10 @@ async function fetchPublicDigitalTelemetry(provider, handle) {
         ? Math.max(0, Math.floor((Date.now() - createdTs) / 86400_000))
         : 0;
       const publicRepos = Number(data.public_repos) || 0;
+      const bio = String(data.bio || '').toLowerCase();
       return {
         verifiedHandle: true,
+        bioCodeMatched: Boolean(needle && bio.includes(needle)),
         provider: 'github',
         handle: data.login || safeHandle,
         totalCount: publicRepos,
@@ -97,7 +100,7 @@ async function fetchPublicDigitalTelemetry(provider, handle) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const query = `query($name:String){User(name:$name){name createdAt statistics{manga{chaptersRead count}anime{episodesWatched count}}}}`;
+      const query = `query($name:String){User(name:$name){name about createdAt statistics{manga{chaptersRead count}anime{episodesWatched count}}}}`;
       const res = await fetch('https://graphql.anilist.co', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -114,8 +117,10 @@ async function fetchPublicDigitalTelemetry(provider, handle) {
       const accountAgeDays = createdAtSec
         ? Math.max(0, Math.floor((Date.now() - createdAtSec * 1000) / 86400_000))
         : 0;
+      const about = String(user.about || '').toLowerCase();
       return {
         verifiedHandle: true,
+        bioCodeMatched: Boolean(needle && about.includes(needle)),
         provider: 'anilist',
         handle: user.name || safeHandle,
         totalCount: chapters + episodes,
@@ -128,11 +133,11 @@ async function fetchPublicDigitalTelemetry(provider, handle) {
     }
   }
 
-  throw new Error('Supported read-only connectors in 0.11v: AniList and GitHub.');
+  throw new Error('Supported read-only connectors in 0.20v: AniList and GitHub.');
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'horsey', version: '0.11v', database: firebaseConfig.firestoreDatabaseId });
+  res.json({ ok: true, app: 'horsey', version: '0.20v', database: firebaseConfig.firestoreDatabaseId });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -150,7 +155,7 @@ app.get('/api/bootstrap', async (_req, res) => {
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
 
-    res.json({ ok: true, version: '0.11v', servers, lobbyMessages });
+    res.json({ ok: true, version: '0.20v', servers, lobbyMessages });
   } catch (err) {
     console.error('bootstrap failed:', err);
     res.status(500).json({ error: 'Could not load community data.' });
@@ -236,6 +241,57 @@ app.post('/api/messages', async (req, res) => {
   }
 });
 
+// Issue single-use 60s camera / 10m digital bio-code challenge (max 5 per 10 min per user)
+app.post('/api/challenge', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+
+  try {
+    await ensureSeeded();
+    const { serverId = 'manga', mode = 'camera' } = req.body || {};
+    const serverSnap = await db.collection('servers').doc(String(serverId)).get();
+    if (!serverSnap.exists) {
+      res.status(404).json({ error: 'Community not found.' });
+      return;
+    }
+
+    const windowStart = Date.now() - 10 * 60_000;
+    const recentSnap = await db
+      .collection('challenges')
+      .where('ownerId', '==', decoded.uid)
+      .select('createdAt')
+      .get();
+    const recentCount = recentSnap.docs.filter((d) => {
+      const ts = Date.parse(d.data()?.createdAt || '');
+      return Number.isFinite(ts) && ts >= windowStart;
+    }).length;
+    if (recentCount >= 5) {
+      res.status(429).json({ error: 'Too many check-in attempts — wait a couple minutes and retry.' });
+      return;
+    }
+
+    const challenge = makeChallenge({
+      ownerId: decoded.uid,
+      serverId: String(serverId),
+      mode: mode === 'digital_api' ? 'digital_api' : 'camera',
+    });
+    const ref = await db.collection('challenges').add(challenge);
+    res.status(201).json({
+      ok: true,
+      challenge: {
+        id: ref.id,
+        mode: challenge.mode,
+        direction: challenge.direction,
+        bioCode: challenge.bioCode,
+        expiresAt: challenge.expiresAt,
+      },
+    });
+  } catch (err) {
+    console.error('challenge create failed:', err);
+    res.status(500).json({ error: 'Could not prepare a live check right now.' });
+  }
+});
+
 // Anti-LARP proof verification (private vault; never stores raw image bytes publicly)
 app.post('/api/verify-proof', async (req, res) => {
   const decoded = await requireAuth(req, res);
@@ -246,20 +302,80 @@ app.post('/api/verify-proof', async (req, res) => {
     const {
       serverId = 'manga',
       mode = 'camera',
+      challengeId = '',
+      isGalleryUpload = false,
       mimeType = 'image/jpeg',
       byteSize = 0,
       luminanceGrid = [],
       livenessDelta = 0,
+      panShiftX = 0,
+      gyroDeltaGamma = 0,
+      hasGyro = false,
       provider = '',
       handle = '',
       isNewcomerSelfReport = false,
       usageStats = null,
     } = req.body || {};
 
+    const forcedGallery = Boolean(isGalleryUpload) || mode === 'screenshot';
+    const effectiveMode = forcedGallery ? 'screenshot' : mode;
+
     const serverSnap = await db.collection('servers').doc(String(serverId)).get();
     if (!serverSnap.exists) {
       res.status(404).json({ error: 'Community not found.' });
       return;
+    }
+
+    // Consume single-use camera nonce atomically; digital_api burns once bio code matches
+    let activeChallenge = null;
+    if (effectiveMode === 'camera') {
+      if (!challengeId) {
+        res.status(400).json({ error: 'Start a fresh 1-second live camera check to verify.' });
+        return;
+      }
+      const chRef = db.collection('challenges').doc(String(challengeId));
+      const txResult = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(chRef);
+        if (!snap.exists) return { error: 'Live check not found — start a fresh one.' };
+        const ch = snap.data();
+        if (ch.ownerId !== decoded.uid || ch.serverId !== String(serverId) || ch.mode !== 'camera') {
+          return { error: 'Live check does not match this account.' };
+        }
+        if (ch.used) return { error: 'This live check was already used — tap Open Camera again.' };
+        if (Date.parse(ch.expiresAt || '') < Date.now()) {
+          tx.update(chRef, { used: true });
+          return { error: 'Live check expired after 60s — tap Open Camera for a fresh arrow.' };
+        }
+        tx.update(chRef, { used: true });
+        return { challenge: ch };
+      });
+      if (txResult.error) {
+        res.status(400).json({ error: txResult.error });
+        return;
+      }
+      activeChallenge = txResult.challenge;
+    } else if (effectiveMode === 'digital_api') {
+      if (!challengeId) {
+        res.status(400).json({ error: 'Request a fresh bio code first.' });
+        return;
+      }
+      const chSnap = await db.collection('challenges').doc(String(challengeId)).get();
+      if (!chSnap.exists) {
+        res.status(400).json({ error: 'Bio code not found — reopen Digital tab.' });
+        return;
+      }
+      const ch = chSnap.data();
+      if (
+        ch.ownerId !== decoded.uid ||
+        ch.serverId !== String(serverId) ||
+        ch.mode !== 'digital_api' ||
+        ch.used ||
+        Date.parse(ch.expiresAt || '') < Date.now()
+      ) {
+        res.status(400).json({ error: 'Bio code expired or invalid for this community — reopen Digital tab for a fresh one.' });
+        return;
+      }
+      activeChallenge = ch;
     }
 
     const userRef = db.collection('users').doc(decoded.uid);
@@ -289,16 +405,30 @@ app.post('/api/verify-proof', async (req, res) => {
       .filter((h) => typeof h === 'string' && h.length === 16);
 
     let digitalTelemetry = null;
-    if (mode === 'digital_api') {
+    if (effectiveMode === 'digital_api') {
       try {
-        digitalTelemetry = await fetchPublicDigitalTelemetry(provider, handle);
+        digitalTelemetry = await fetchPublicDigitalTelemetry(provider, handle, activeChallenge.bioCode);
+        if (digitalTelemetry.bioCodeMatched) {
+          const chRef = db.collection('challenges').doc(String(challengeId));
+          const burned = await db.runTransaction(async (tx) => {
+            const fresh = await tx.get(chRef);
+            if (!fresh.exists || fresh.data()?.used) return false;
+            tx.update(chRef, { used: true });
+            return true;
+          });
+          if (!burned) {
+            res.status(400).json({ error: 'Bio code was already used — reopen Digital tab for a fresh one.' });
+            return;
+          }
+        }
       } catch (err) {
         res.status(400).json({ error: err instanceof Error ? err.message : 'Could not verify handle.' });
         return;
       }
-    } else if (mode === 'android_usage' && usageStats && typeof usageStats === 'object') {
+    } else if (effectiveMode === 'android_usage' && usageStats && typeof usageStats === 'object') {
       digitalTelemetry = {
         verifiedHandle: Number(usageStats.allowlistedMinutes) >= 15,
+        bioCodeMatched: true,
         activeDays: Math.min(30, Number(usageStats.activeDays) || 0),
         totalCount: Math.min(200, Math.floor((Number(usageStats.allowlistedMinutes) || 0) / 10)),
         accountAgeDays: Math.min(365, Number(usageStats.activeDays) || 0),
@@ -306,11 +436,17 @@ app.post('/api/verify-proof', async (req, res) => {
     }
 
     const result = evaluateProof({
-      mode,
+      mode: effectiveMode,
+      isGalleryUpload: forcedGallery,
       mimeType,
       byteSize: Number(byteSize) || 0,
       luminanceGrid: Array.isArray(luminanceGrid) ? luminanceGrid.slice(0, 1024) : [],
       livenessDelta: Number(livenessDelta) || 0,
+      challengeDirection: effectiveMode === 'camera' ? activeChallenge?.direction || '' : '',
+      panShiftX: Number(panShiftX) || 0,
+      gyroDeltaGamma: Number(gyroDeltaGamma) || 0,
+      hasGyro: Boolean(hasGyro),
+      bioCodeMatched: effectiveMode === 'digital_api' ? Boolean(digitalTelemetry?.bioCodeMatched) : true,
       existingHashes,
       digitalTelemetry,
       isNewcomerProfile: Boolean(isNewcomerSelfReport) && (profile.streakDays || 0) < 2,
@@ -320,7 +456,9 @@ app.post('/api/verify-proof', async (req, res) => {
     const proofRecord = {
       ownerId: decoded.uid,
       serverId: String(serverId),
-      mode: ['camera', 'screenshot', 'digital_api', 'android_usage'].includes(mode) ? mode : 'camera',
+      mode: ['camera', 'screenshot', 'digital_api', 'android_usage'].includes(effectiveMode)
+        ? effectiveMode
+        : 'screenshot',
       verdictTier: result.verdictTier,
       confidence: result.confidence,
       reasons: result.reasons.slice(0, 6),
@@ -417,5 +555,5 @@ app.get('/{*splat}', (_req, res) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(port, host, () => {
-  console.log(`Horsey 0.11v running at http://localhost:${port}`);
+  console.log(`Horsey 0.20v running at http://localhost:${port}`);
 });

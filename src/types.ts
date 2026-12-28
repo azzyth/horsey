@@ -87,3 +87,11 @@ export interface AsciiEmojiRecipe {
   matchedScore: number;
   method: string;
 }
+
+export interface ProofChallenge {
+  id: string;
+  mode: 'camera' | 'digital_api';
+  direction: 'left' | 'right';
+  bioCode: string;
+  expiresAt: string;
+}
