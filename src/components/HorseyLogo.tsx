@@ -35,7 +35,7 @@ export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoPr
           </div>
           {showVersion && (
             <span className="mt-1 font-pixel text-[11px] text-[var(--color-sage-muted)]">
-              0.10v · live
+              0.11v · live
             </span>
           )}
         </div>

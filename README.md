@@ -1,4 +1,4 @@
-# horsey (`0.10v`)
+# horsey (`0.11v`)
 
 ```text
            ,--,
@@ -30,7 +30,7 @@ Live app: https://horsey-diqtqaiaeq-de.a.run.app
 
 Horsey is a small community chat app for PC and Android built around one simple problem: in most hobby servers, it is hard to tell who actually spends time in the niche and who is just reposting someone else's photos. Horsey mixes live camera check-ins, read-only account checks (for people who prefer digital collections), and a calm lobby where beginners are welcome from day one.
 
-This is version `0.10v`, an early working build.
+This is version `0.11v`, an early working build. Open it in Chrome, Edge, or Brave and click **Install app** (or the address-bar install icon) to run it in its own standalone desktop or Android window.
 
 ## What's inside right now
 

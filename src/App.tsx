@@ -13,6 +13,7 @@ import {
 import {
   Camera,
   Check,
+  Download,
   ExternalLink,
   Hash,
   LogIn,
@@ -88,9 +89,21 @@ export default function App() {
   const [showProofModal, setShowProofModal] = useState(false);
   const [showNichePreview, setShowNichePreview] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'chat' | 'servers' | 'proof'>('chat');
+  const [installEvent, setInstallEvent] = useState<{ prompt: () => Promise<void> } | null>(null);
 
   useEffect(() => {
     normalizeLocalhostIfNeeded();
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvent(e as unknown as { prompt: () => Promise<void> });
+    };
+    const onInstalled = () => setInstallEvent(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
   }, []);
 
   // Load public starter servers + welcome lobby preview (no login wall!)
@@ -395,6 +408,20 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {installEvent && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await installEvent.prompt();
+                  setInstallEvent(null);
+                }}
+                className="horsey-ease inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-[var(--color-cream)] transition hover:border-[var(--color-verified)]/50 hover:text-[var(--color-verified)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Install app</span>
+              </button>
+            )}
+
             {activeServer && (
               <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 font-pixel text-[11px] text-[var(--color-sage-muted)] xl:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-verified)]" />

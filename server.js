@@ -128,11 +128,11 @@ async function fetchPublicDigitalTelemetry(provider, handle) {
     }
   }
 
-  throw new Error('Supported read-only connectors in 0.10v: AniList and GitHub.');
+  throw new Error('Supported read-only connectors in 0.11v: AniList and GitHub.');
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'horsey', version: '0.10v', database: firebaseConfig.firestoreDatabaseId });
+  res.json({ ok: true, app: 'horsey', version: '0.11v', database: firebaseConfig.firestoreDatabaseId });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -150,7 +150,7 @@ app.get('/api/bootstrap', async (_req, res) => {
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
 
-    res.json({ ok: true, version: '0.10v', servers, lobbyMessages });
+    res.json({ ok: true, version: '0.11v', servers, lobbyMessages });
   } catch (err) {
     console.error('bootstrap failed:', err);
     res.status(500).json({ error: 'Could not load community data.' });
@@ -417,5 +417,5 @@ app.get('/{*splat}', (_req, res) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(port, host, () => {
-  console.log(`Horsey 0.10v running at http://localhost:${port}`);
+  console.log(`Horsey 0.11v running at http://localhost:${port}`);
 });
