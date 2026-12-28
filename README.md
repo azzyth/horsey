@@ -1,11 +1,13 @@
 # horsey (`0.10v`)
 
 ```text
-      ,   ,
-     /(   )\      small niche rooms where people actually
-    (  o o  )     read, lift, run, ride, or build the
-     \ \_/ /      thing they say they do.
-     /`---'\
+           ,--,
+     _ ___/ /\|      small niche rooms where people actually
+ ,;'( )__, )  ~      read, lift, run, ride, or build the
+//  //   '--;        thing they say they do.
+'   \     | ^
+     ^    ^
+     
 ```
 
 Live app: https://horsey-diqtqaiaeq-de.a.run.app
