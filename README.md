@@ -1,4 +1,4 @@
-# horsey (`0.32v`)
+# horsey (`0.40v`)
 
 ```text
            ,--,
@@ -28,24 +28,26 @@ _ /_//___\\ __|| ___\\ __\\ ____
 
 Live app: https://horsey-diqtqaiaeq-de.a.run.app
 
-Horsey is a family-friendly community board app for PC and Android. Most hobby servers make it hard to tell who actually spends time in the topic and who is just reposting someone else's photos. Horsey fixes that without getting in your way: you verify once per major category, and every sub-board under it opens up.
+Horsey is a family-friendly community board app for PC and Android. Most hobby servers make it hard to tell who actually spends time in the topic and who is just reposting someone else's photos. Horsey fixes that without getting in your way: you verify once per major category, build a per-niche Anti-LARP Meter, and message people privately from your own Home dashboard.
 
-This is version `0.32v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
+This is version `0.40v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
 
 ## What's inside right now
 
+- **Private Home Dashboard & 1-on-1 Direct Messages:** Click the 8-bit horse logo (or **Home** on the left rail) for your personal Friends hub (`Online`, `All`, `Pending`, `Blocked`, `Add Friend` by unique `@handle`), private 1-on-1 DMs, and a bottom-left account dock with quick presence controls and Settings.
+- **Per-Niche Anti-LARP Meter (`0-100%`):** Every check-in raises a server-verified score for the specific niche you pick (`#gym`, `#ml-ai`, `#manga`, `#cosplay`, `#retro`, etc.), visible on your profile card, member popovers, and DM side panels. Pin up to 3 favorite niches in Settings.
+- **Custom Profile & Synced Settings:** Customize your display name, unique `@handle`, bio, custom status, presence, 8-bit avatar (preset sprite, custom 8-bit emoji, or Google photo), banner color, accent theme, chat density (`Cozy` / `Compact`), animated backdrop toggle, and DM privacy policy (`Friends or shared verified category` by default).
 - Five family-friendly major categories arranged like classic `/code/` boards:
   - **Otaku Culture:** `/a/` Anime & Manga, `/c/` Cosplay & Crafts, `/jp/` Language & Life
   - **Video Games:** `/v/` General Gaming, `/vg/` Strategy & Co-op, `/vr/` Retro & Handhelds
-  - **Interests:** `/g/` Technology (`#ml-ai`, `#cybersec`, `#linux`, `#hardware`, `#webdev`), `/fit/` Fitness & Outdoors, `/co/` Comics, `/tv/` Film & Shows, `/o/` Autos & Bikes
+  - **Interests:** `/g/` Technology (`#ml-ai`, `#cybersec`, `#linux`, `#hardware`, `#webdev`), `/fit/` Fitness & Outdoors (`#gym`, `#running`, `#cycling`), `/co/` Comics, `/tv/` Film & Shows, `/o/` Autos & Bikes
   - **Creative:** `/ic/` Drawing & Art, `/p/` Photography, `/mu/` Music & Audio, `/lit/` Books & Writing, `/diy/` DIY & Making
   - **Other:** `/sci/` Science & Math, `/biz/` Work & Projects, `/trv/` Travel & Places, `/x/` Folklore & Mysteries
 - Verify once per major category. Pass one check inside `Interests` and you can post across `/g/`, `/fit/`, `/co/`, `/tv/`, `/o/`, and every `#tag` under them without verifying again. `#lobby` stays open to everyone.
 - Fast anti-spoof checks:
   - A 1-second live camera nudge (`<-` or `->`) that auto-captures once movement matches, paired silently with phone motion sensors when available.
   - Read-only `AniList` or `GitHub` verification using a short one-time `horsey-XXXX` bio code you can delete right after.
-  - Gallery photos and cropped screenshots stay `Provisional` so downloaded images cannot earn a `Verified` badge.
-- A separate `Newcomer` badge for people on day one, private proof logs that clear out after 7 days, and one-tap appeals if a check flags you by mistake.
+  - Gallery photos and cropped screenshots stay `Provisional` (`25%` Low meter cap) so downloaded images cannot earn a `Verified` badge.
 - Crisp 8-bit pixel emoji icons on the rail and a smiling 8-bit horse logo in the top left. Click `+` on the rail to preview how any hobby turns into an 8-bit icon.
 
 ## How trust badges work

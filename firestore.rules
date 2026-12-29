@@ -2,16 +2,25 @@ rules_version = '2';
 
 // Assumed Data Model (database: horsey-db)
 // - servers/{serverId}: server-seeded 5 Major Categories (jp, games, interests, creative, other) with /code/ boards & sub-niche tags
-// - users/{uid}: PII-free public member profile (uid [immutable], displayName, photoURL?, trustTier [server-managed], verifiedMajors [server-managed map of majorId -> tier], streakDays [server-managed], streakPct [server-managed], lastProofAt? [server-managed], joinedAt [immutable], updatedAt)
-// - messages/{messageId}: server-stamped board message (serverId, channelId, tag?, authorId, authorName, authorAvatar?, authorTier, isVerifiedChannel, text, createdAt). Readable by authenticated users; verified board posting enforced server-side per Major Category.
-// - proofs/{proofId}: private proof vault metadata (ownerId [immutable], serverId, mode, verdictTier, confidence, reasons[], pHash, showcased, rawPurgeAt, createdAt)
-// - appeals/{appealId}: owner-submitted appeal records created exclusively via POST /api/appeals (Admin SDK verifies proof ownership and matching serverId)
+// - users/{uid}: PII-free public member profile (uid, displayName, handle, photoURL, bio, customStatus, presence, avatarMode, avatarKey, bannerHex, showStreak, pinnedNiches[], trustTier, verifiedMajors, nicheMeters, streakDays, streakPct, lastProofAt?, joinedAt, updatedAt) — managed exclusively via Express Admin SDK (/api/me, /api/profile, /api/verify-proof)
+// - handles/{handleLower}: unique lowercase handle reservation mapping -> { uid, handle, updatedAt } (server-only via Admin SDK transactions)
+// - userSettings/{uid}: owner-only private settings (uid, dmPolicy, accentTheme, density, backdropMotion, updatedAt) — managed exclusively via Express Admin SDK (/api/me, /api/settings)
+// - relationships/{pairId}: friend request / friendship / block pair (pairId, participants[2], requesterId, targetId, status, blockedBy, createdAt, updatedAt)
+// - dmThreads/{threadId}: 1-on-1 private DM thread summary (threadId, participants[2], lastMessageText, lastMessageAt, lastSenderId, unreadBy[], createdAt, updatedAt)
+// - dmThreads/{threadId}/messages/{messageId}: 1-on-1 private DM message (threadId, senderId, text, createdAt)
+// - messages/{messageId}: server-stamped public board message (serverId, channelId, tag?, authorId, authorName, authorAvatar?, authorTier, isVerifiedChannel, text, createdAt)
+// - proofs/{proofId}: private proof vault metadata (ownerId, serverId, nicheTag?, mode, verdictTier, confidence, reasons[], pHash, showcased, rawPurgeAt, createdAt)
+// - appeals/{appealId}: owner-submitted appeal records created exclusively via POST /api/appeals
 // - challenges/{challengeId}: single-use 60s camera / 10m bio-code verification nonces (server-only via Admin SDK)
 //
 // Access Matrix
 // - servers: get/list -> authenticated; create/update/delete -> server-only (Admin SDK)
-// - users: get/list -> authenticated (PII-free); create -> owner only (lowest tier 'lobby', empty verifiedMajors, 0 streak, no lastProofAt); update -> owner only (displayName, photoURL, updatedAt); delete -> false
-// - messages: get/list -> authenticated; create/update/delete -> server-only (Admin SDK stamps authoritative authorTier per Major Category)
+// - users: get/list -> authenticated (PII-free); create/update/delete -> server-only (Admin SDK)
+// - handles: read/write -> server-only (Admin SDK)
+// - userSettings: get -> owner only; list/create/update/delete -> server-only (Admin SDK)
+// - relationships: get/list -> participants only; create/update/delete -> server-only (Admin SDK)
+// - dmThreads & dmThreads/messages: get/list -> participants only; create/update/delete -> server-only (Admin SDK)
+// - messages: get/list -> authenticated; create/update/delete -> server-only (Admin SDK)
 // - proofs: get/list -> owner only; create/update/delete -> server-only (Admin SDK)
 // - appeals: get/list -> owner only; create/update/delete -> server-only (Admin SDK)
 // - challenges: read/write -> server-only (Admin SDK)
@@ -26,44 +35,6 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function areImmutableFieldsUnchanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
-    function isValidIsoDate(s) {
-      return s is string && s.size() >= 20 && s.size() <= 64
-        && s.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$");
-    }
-
-    function isValidUrlOrEmpty(url) {
-      return url is string && url.size() <= 500
-        && (url == '' || url.matches("^https://[^/\\s]+(/.*)?$"));
-    }
-
-    function isValidUserCreate(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'trustTier', 'streakDays', 'streakPct', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
-        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
-        && (!('photoURL' in data) || isValidUrlOrEmpty(data.photoURL))
-        && data.trustTier == 'lobby'
-        && (!('verifiedMajors' in data) || (data.verifiedMajors is map && data.verifiedMajors.size() == 0))
-        && data.streakDays is number && data.streakDays == 0
-        && data.streakPct is number && data.streakPct == 0
-        && (!('lastProofAt' in data) || data.lastProofAt == null)
-        && isValidIsoDate(data.joinedAt)
-        && isValidIsoDate(data.updatedAt);
-    }
-
-    function isValidUserUpdate(data) {
-      return data.keys().hasAll(['uid', 'displayName', 'trustTier', 'streakDays', 'streakPct', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
-        && (!('photoURL' in data) || isValidUrlOrEmpty(data.photoURL))
-        && isValidIsoDate(data.updatedAt)
-        && areImmutableFieldsUnchanged(['uid', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt']);
-    }
-
     match /servers/{serverId} {
       allow get, list: if isAuthenticated();
       allow create, update, delete: if false;
@@ -71,9 +42,37 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get, list: if isAuthenticated();
-      allow create: if isOwner(userId) && isValidUserCreate(request.resource.data, userId);
-      allow update: if isOwner(userId) && isValidUserUpdate(request.resource.data);
-      allow delete: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /handles/{handleId} {
+      allow read, write: if false;
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    match /relationships/{pairId} {
+      allow get: if isAuthenticated() && resource != null
+        && request.auth.uid in resource.data.get('participants', []);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.participants;
+      allow create, update, delete: if false;
+    }
+
+    match /dmThreads/{threadId} {
+      allow get: if isAuthenticated() && resource != null
+        && request.auth.uid in resource.data.get('participants', []);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.participants;
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isAuthenticated()
+          && exists(/databases/$(database)/documents/dmThreads/$(threadId))
+          && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.get('participants', []);
+        allow create, update, delete: if false;
+      }
     }
 
     match /messages/{messageId} {
@@ -82,13 +81,15 @@ service cloud.firestore {
     }
 
     match /proofs/{proofId} {
-      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow get: if isAuthenticated() && resource != null
+        && resource.data.get('ownerId', '') == request.auth.uid;
       allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create, update, delete: if false;
     }
 
     match /appeals/{appealId} {
-      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+      allow get: if isAuthenticated() && resource != null
+        && resource.data.get('ownerId', '') == request.auth.uid;
       allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create, update, delete: if false;
     }

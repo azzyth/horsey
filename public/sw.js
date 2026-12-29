@@ -1,4 +1,4 @@
-const CACHE = 'horsey-shell-v0.32';
+const CACHE = 'horsey-shell-v0.40';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/fonts/DepartureMono-Regular.woff2'];
 
 self.addEventListener('install', (e) => {

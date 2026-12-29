@@ -15,10 +15,12 @@ import type { CommunityServer, MemberProfile, ProofChallenge, ProofRecord } from
 
 interface ProofModalProps {
   server: CommunityServer;
+  initialNiche?: string;
   onClose: () => void;
   onRequestChallenge: (serverId: string, mode: 'camera' | 'digital_api') => Promise<ProofChallenge>;
   onSubmitProof: (payload: {
     serverId: string;
+    nicheTag?: string;
     mode: 'camera' | 'screenshot' | 'digital_api' | 'android_usage';
     challengeId?: string;
     isGalleryUpload?: boolean;
@@ -110,11 +112,24 @@ const SPARKLES = [
 
 export function ProofModal({
   server,
+  initialNiche = '',
   onClose,
   onRequestChallenge,
   onSubmitProof,
   onSubmitAppeal,
 }: ProofModalProps) {
+  const availableNiches = Array.from(
+    new Set(
+      server.channels
+        .filter((c) => c.verifiedOnly)
+        .flatMap((c) => c.tags || [])
+    )
+  );
+  const [selectedNiche, setSelectedNiche] = useState<string>(() =>
+    initialNiche && availableNiches.includes(initialNiche)
+      ? initialNiche
+      : availableNiches[0] || server.id
+  );
   const [tab, setTab] = useState<ProofTab>('camera');
   const [isNewcomer, setIsNewcomer] = useState(false);
   const [provider, setProvider] = useState<'anilist' | 'github'>(
@@ -202,6 +217,7 @@ export function ProofModal({
       try {
         const res = await onSubmitProof({
           serverId: server.id,
+          nicheTag: selectedNiche,
           mode: 'camera',
           challengeId: activeChallenge.id,
           isGalleryUpload: false,
@@ -222,7 +238,7 @@ export function ProofModal({
         setIsSubmitting(false);
       }
     },
-    [isNewcomer, onSubmitProof, server.id, stopCamera]
+    [isNewcomer, onSubmitProof, selectedNiche, server.id, stopCamera]
   );
 
   const loadChallenge = useCallback(
@@ -308,6 +324,7 @@ export function ProofModal({
       const { grid, mimeType, byteSize } = await sampleImageLuminance(file);
       const res = await onSubmitProof({
         serverId: server.id,
+        nicheTag: selectedNiche,
         mode: isGallery ? 'camera' : 'screenshot',
         isGalleryUpload: true,
         mimeType,
@@ -339,6 +356,7 @@ export function ProofModal({
     try {
       const res = await onSubmitProof({
         serverId: server.id,
+        nicheTag: selectedNiche,
         mode: 'digital_api',
         challengeId: challenge.id,
         provider,
@@ -374,7 +392,7 @@ export function ProofModal({
         aria-modal="true"
         aria-label="Prove You're Real"
         onClick={(e) => e.stopPropagation()}
-        className="horsey-glass animate-modal-in relative w-full max-w-lg p-5 sm:p-6"
+        className="horsey-glass animate-modal-in relative max-h-[92vh] w-full max-w-lg overflow-y-auto p-5 sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -382,7 +400,7 @@ export function ProofModal({
               Verify for {server.name}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-sage-muted)]">
-              One quick check unlocks every board under {server.name}. Raw frames stay private and clear out after 7 days.
+              One quick check unlocks every board under {server.name} and raises your Anti-LARP Meter for the niche you pick below.
             </p>
           </div>
           <button
@@ -394,6 +412,33 @@ export function ProofModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {!result && availableNiches.length > 0 && (
+          <div className="mt-3 rounded-xl border border-white/10 bg-black/25 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between text-[11px]">
+              <span className="text-[var(--color-sage-muted)]">Raise Anti-LARP Meter for</span>
+              <span className="font-pixel text-[10px] text-[var(--color-verified)]">
+                #{selectedNiche}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {availableNiches.slice(0, 12).map((niche) => (
+                <button
+                  key={niche}
+                  type="button"
+                  onClick={() => setSelectedNiche(niche)}
+                  className={`rounded-full px-2.5 py-0.5 font-pixel text-[10px] transition ${
+                    selectedNiche === niche
+                      ? 'bg-[var(--color-verified)]/22 text-[var(--color-verified)] ring-1 ring-[var(--color-verified)]/40'
+                      : 'bg-white/[0.04] text-[var(--color-sage-muted)] hover:text-[var(--color-cream)]'
+                  }`}
+                >
+                  #{niche}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {result ? (
           <div className="relative mt-5 space-y-4">
@@ -424,7 +469,7 @@ export function ProofModal({
                 Status: {result.proof.verdictTier}
               </div>
               <div className="mt-1 font-pixel text-[11px] text-[var(--color-sage-muted)]">
-                CONFIDENCE {result.proof.confidence}% · PRIVATE VAULT (7D PURGE)
+                #{result.proof.nicheTag || selectedNiche} · CONFIDENCE {result.proof.confidence}% · PRIVATE VAULT (7D PURGE)
               </div>
 
               {result.digitalSummary && (

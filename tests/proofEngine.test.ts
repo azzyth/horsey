@@ -150,3 +150,116 @@ describe('asciiEmoji resolver', () => {
     expect(r.method).toBe('creator_emoji_override');
   });
 });
+
+describe('0.40v Anti-LARP niche meter & social rules', () => {
+  it('progresses niche meter from gallery low -> live mid -> repeat high -> hybrid core', async () => {
+    const mod = await import('../lib/proofEngine.js');
+    const computeNextNicheMeter = mod.computeNextNicheMeter as unknown as (args: {
+      prev?: unknown;
+      mode?: string;
+      verdictTier?: string;
+      nowIso?: string;
+    }) => { score: number; level: string; checks: number; physical: boolean; digital: boolean; lastDate: string } | null;
+
+    const provisional = computeNextNicheMeter({
+      prev: null,
+      mode: 'screenshot',
+      verdictTier: 'provisional',
+      nowIso: '2026-12-20T10:00:00.000Z',
+    });
+    expect(provisional?.score).toBe(25);
+    expect(provisional?.level).toBe('low');
+
+    const day1 = computeNextNicheMeter({
+      prev: provisional,
+      mode: 'camera',
+      verdictTier: 'verified',
+      nowIso: '2026-12-21T10:00:00.000Z',
+    });
+    expect(day1?.score).toBeGreaterThanOrEqual(50);
+    expect(day1?.level).toBe('mid');
+
+    const day2 = computeNextNicheMeter({
+      prev: day1,
+      mode: 'camera',
+      verdictTier: 'verified',
+      nowIso: '2026-12-22T10:00:00.000Z',
+    });
+    const day3 = computeNextNicheMeter({
+      prev: day2,
+      mode: 'camera',
+      verdictTier: 'verified',
+      nowIso: '2026-12-23T10:00:00.000Z',
+    });
+    expect(day3?.score).toBeGreaterThanOrEqual(70);
+    expect(day3?.level).toBe('high');
+
+    const hybridCore = computeNextNicheMeter({
+      prev: day3,
+      mode: 'digital_api',
+      verdictTier: 'verified',
+      nowIso: '2026-12-24T10:00:00.000Z',
+    });
+    expect(hybridCore?.score).toBeGreaterThanOrEqual(90);
+    expect(hybridCore?.level).toBe('core');
+
+    // Flagged checks never increase or wipe an earned meter
+    const afterFlag = computeNextNicheMeter({
+      prev: hybridCore,
+      mode: 'camera',
+      verdictTier: 'flagged',
+      nowIso: '2026-12-25T10:00:00.000Z',
+    });
+    expect(afterFlag?.score).toBe(hybridCore?.score);
+  });
+
+  it('normalizes handles, builds deterministic pair IDs, and enforces DM privacy policies', async () => {
+    const { normalizeHandle, makePairId, canSendDm } = await import('../lib/socialUtils.js');
+
+    expect(normalizeHandle('@Azzy_Dev!!', 'abc123')).toBe('azzy_dev');
+    expect(normalizeHandle('x', '99ff')).toBe('rider_99ff');
+    expect(makePairId('u_b', 'u_a')).toBe('u_a__u_b');
+    expect(makePairId('u_a', 'u_a')).toBe('');
+
+    const verifiedSender = { verifiedMajors: { interests: 'verified' } };
+    const verifiedPeer = { verifiedMajors: { interests: 'core' } };
+    const unverifiedSender = { verifiedMajors: {} };
+
+    expect(
+      canSendDm({
+        senderProfile: unverifiedSender,
+        recipientProfile: verifiedPeer,
+        recipientPolicy: 'friends_or_verified',
+        relationshipStatus: 'none',
+      }).ok
+    ).toBe(false);
+
+    expect(
+      canSendDm({
+        senderProfile: verifiedSender,
+        recipientProfile: verifiedPeer,
+        recipientPolicy: 'friends_or_verified',
+        relationshipStatus: 'none',
+      }).ok
+    ).toBe(true);
+
+    expect(
+      canSendDm({
+        senderProfile: verifiedSender,
+        recipientProfile: verifiedPeer,
+        recipientPolicy: 'friends_only',
+        relationshipStatus: 'none',
+      }).ok
+    ).toBe(false);
+
+    expect(
+      canSendDm({
+        senderProfile: verifiedSender,
+        recipientProfile: verifiedPeer,
+        recipientPolicy: 'everyone',
+        relationshipStatus: 'blocked',
+      }).ok
+    ).toBe(false);
+  });
+});
+

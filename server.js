@@ -7,7 +7,24 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { LEGACY_STARTER_IDS, STARTER_SERVERS, SEED_MESSAGES } from './lib/seedData.js';
 import { resolveAsciiEmojiRecipe } from './lib/asciiEmoji.js';
-import { computeNextStreak, evaluateProof, makeChallenge } from './lib/proofEngine.js';
+import {
+  computeNextNicheMeter,
+  computeNextStreak,
+  evaluateProof,
+  makeChallenge,
+} from './lib/proofEngine.js';
+import {
+  ALLOWED_ACCENT_THEMES,
+  ALLOWED_AVATAR_PRESETS,
+  ALLOWED_BANNER_HEXES,
+  ALLOWED_DENSITIES,
+  ALLOWED_DM_POLICIES,
+  ALLOWED_PRESENCES,
+  canSendDm,
+  isValidHandleFormat,
+  makePairId,
+  normalizeHandle,
+} from './lib/socialUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(__dirname, 'firebase-applet-config.json');
@@ -61,6 +78,100 @@ async function requireAuth(req, res) {
     res.status(401).json({ error: 'Session expired. Please sign in again.' });
     return null;
   }
+}
+
+function defaultSettings(uid, now) {
+  return {
+    uid,
+    dmPolicy: 'friends_or_verified',
+    accentTheme: 'mint',
+    density: 'cozy',
+    backdropMotion: true,
+    updatedAt: now,
+  };
+}
+
+async function reserveUniqueHandle(uid, rawSeed) {
+  const base = normalizeHandle(rawSeed, uid.slice(0, 6));
+  const candidates = [
+    base,
+    `${base.slice(0, 19)}_${uid.slice(0, 4).toLowerCase()}`,
+    `rider_${uid.slice(0, 8).toLowerCase()}`,
+  ];
+  for (const candidate of candidates) {
+    const ref = db.collection('handles').doc(candidate);
+    const reserved = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists && snap.data()?.uid !== uid) return false;
+      tx.set(ref, { uid, handle: candidate, updatedAt: new Date().toISOString() });
+      return true;
+    });
+    if (reserved) return candidate;
+  }
+  const fallback = `rider_${uid.slice(0, 12).toLowerCase()}`;
+  await db.collection('handles').doc(fallback).set({ uid, handle: fallback, updatedAt: new Date().toISOString() });
+  return fallback;
+}
+
+async function ensureUserBootstrap(decoded) {
+  const now = new Date().toISOString();
+  const userRef = db.collection('users').doc(decoded.uid);
+  const settingsRef = db.collection('userSettings').doc(decoded.uid);
+  const [userSnap, settingsSnap] = await Promise.all([userRef.get(), settingsRef.get()]);
+
+  let profile = userSnap.exists ? userSnap.data() : null;
+  if (!profile) {
+    const displayName = (decoded.name || `rider-${decoded.uid.slice(0, 6)}`).slice(0, 64);
+    const handle = await reserveUniqueHandle(decoded.uid, displayName);
+    const photoURL = (decoded.picture || '').slice(0, 500);
+    profile = {
+      uid: decoded.uid,
+      displayName,
+      handle,
+      photoURL,
+      bio: '',
+      customStatus: '',
+      presence: 'online',
+      avatarMode: photoURL ? 'google' : 'sprite',
+      avatarKey: 'horse',
+      bannerHex: '#6AD9C5',
+      showStreak: true,
+      pinnedNiches: [],
+      trustTier: 'lobby',
+      verifiedMajors: {},
+      nicheMeters: {},
+      streakDays: 0,
+      streakPct: 0,
+      joinedAt: now,
+      updatedAt: now,
+    };
+    await userRef.set(profile);
+  } else {
+    const patch = {};
+    if (!profile.handle) {
+      patch.handle = await reserveUniqueHandle(decoded.uid, profile.displayName || decoded.name || 'rider');
+    }
+    if (!profile.presence) patch.presence = 'online';
+    if (!profile.avatarMode) patch.avatarMode = profile.photoURL ? 'google' : 'sprite';
+    if (!profile.avatarKey) patch.avatarKey = 'horse';
+    if (!profile.bannerHex) patch.bannerHex = '#6AD9C5';
+    if (typeof profile.showStreak !== 'boolean') patch.showStreak = true;
+    if (!Array.isArray(profile.pinnedNiches)) patch.pinnedNiches = [];
+    if (!profile.nicheMeters || typeof profile.nicheMeters !== 'object') patch.nicheMeters = {};
+    if (!profile.verifiedMajors || typeof profile.verifiedMajors !== 'object') patch.verifiedMajors = {};
+    if (Object.keys(patch).length > 0) {
+      patch.updatedAt = now;
+      profile = { ...profile, ...patch };
+      await userRef.set(profile, { merge: true });
+    }
+  }
+
+  let settings = settingsSnap.exists ? settingsSnap.data() : null;
+  if (!settings) {
+    settings = defaultSettings(decoded.uid, now);
+    await settingsRef.set(settings);
+  }
+  return { profile, settings };
 }
 
 async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '') {
@@ -142,7 +253,7 @@ async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'horsey', version: '0.32v', database: firebaseConfig.firestoreDatabaseId });
+  res.json({ ok: true, app: 'horsey', version: '0.40v', database: firebaseConfig.firestoreDatabaseId });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -162,7 +273,7 @@ app.get('/api/bootstrap', async (_req, res) => {
       .filter((m) => validIds.has(m.serverId))
       .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
 
-    res.json({ ok: true, version: '0.32v', servers, lobbyMessages });
+    res.json({ ok: true, version: '0.40v', servers, lobbyMessages });
   } catch (err) {
     console.error('bootstrap failed:', err);
     res.status(500).json({ error: 'Could not load boards right now.' });
@@ -202,24 +313,8 @@ app.post('/api/messages', async (req, res) => {
       return;
     }
 
-    const userRef = db.collection('users').doc(decoded.uid);
-    const userSnap = await userRef.get();
     const now = new Date().toISOString();
-    let profile = userSnap.exists ? userSnap.data() : null;
-    if (!profile) {
-      profile = {
-        uid: decoded.uid,
-        displayName: (decoded.name || `rider-${decoded.uid.slice(0, 6)}`).slice(0, 64),
-        photoURL: (decoded.picture || '').slice(0, 500),
-        trustTier: 'lobby',
-        verifiedMajors: {},
-        streakDays: 0,
-        streakPct: 0,
-        joinedAt: now,
-        updatedAt: now,
-      };
-      await userRef.set(profile);
-    }
+    const { profile } = await ensureUserBootstrap(decoded);
 
     const majorTier = (profile.verifiedMajors && profile.verifiedMajors[server.id]) || 'lobby';
     const allowedVerified = new Set(['newcomer', 'verified', 'core']);
@@ -237,13 +332,20 @@ app.post('/api/messages', async (req, res) => {
     const allowedTags = Array.isArray(channel.tags) ? channel.tags : [];
     const safeTag = cleanTag && (allowedTags.length === 0 || allowedTags.includes(cleanTag)) ? cleanTag : '';
 
+    const avatarValue =
+      profile.avatarMode === 'google' && profile.photoURL
+        ? profile.photoURL
+        : profile.avatarMode === 'emoji' && profile.avatarKey
+          ? profile.avatarKey
+          : `sprite:${profile.avatarKey || 'horse'}`;
+
     const msgData = {
       serverId: server.id,
       channelId: channel.id,
       ...(safeTag ? { tag: safeTag } : {}),
       authorId: decoded.uid,
       authorName: profile.displayName,
-      authorAvatar: profile.photoURL || '🐴',
+      authorAvatar: avatarValue,
       authorTier: majorTier,
       isVerifiedChannel: Boolean(channel.verifiedOnly),
       text: cleanText,
@@ -265,7 +367,7 @@ app.post('/api/challenge', async (req, res) => {
 
   try {
     await ensureSeeded();
-    const { serverId = 'manga', mode = 'camera' } = req.body || {};
+    const { serverId = 'interests', mode = 'camera' } = req.body || {};
     const serverSnap = await db.collection('servers').doc(String(serverId)).get();
     if (!serverSnap.exists) {
       res.status(404).json({ error: 'Community not found.' });
@@ -317,7 +419,8 @@ app.post('/api/verify-proof', async (req, res) => {
   try {
     await ensureSeeded();
     const {
-      serverId = 'manga',
+      serverId = 'interests',
+      nicheTag = '',
       mode = 'camera',
       challengeId = '',
       isGalleryUpload = false,
@@ -342,6 +445,25 @@ app.post('/api/verify-proof', async (req, res) => {
       res.status(404).json({ error: 'Community not found.' });
       return;
     }
+    const serverData = serverSnap.data();
+
+    // Resolve optional niche tag against this category's verified board tags
+    const categoryTags = [];
+    for (const ch of serverData.channels || []) {
+      if (ch.verifiedOnly && Array.isArray(ch.tags)) {
+        for (const t of ch.tags) {
+          if (!categoryTags.includes(t)) categoryTags.push(t);
+        }
+      }
+    }
+    const cleanNiche = String(nicheTag || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '')
+      .slice(0, 24);
+    const resolvedNiche =
+      cleanNiche && categoryTags.includes(cleanNiche)
+        ? cleanNiche
+        : categoryTags[0] || String(serverId);
 
     // Consume single-use camera nonce atomically; digital_api burns once bio code matches
     let activeChallenge = null;
@@ -396,20 +518,8 @@ app.post('/api/verify-proof', async (req, res) => {
     }
 
     const userRef = db.collection('users').doc(decoded.uid);
-    const userSnap = await userRef.get();
     const now = new Date().toISOString();
-    const profile = userSnap.exists
-      ? userSnap.data()
-      : {
-          uid: decoded.uid,
-          displayName: (decoded.name || `rider-${decoded.uid.slice(0, 6)}`).slice(0, 64),
-          photoURL: (decoded.picture || '').slice(0, 500),
-          trustTier: 'lobby',
-          streakDays: 0,
-          streakPct: 0,
-          joinedAt: now,
-          updatedAt: now,
-        };
+    const { profile } = await ensureUserBootstrap(decoded);
 
     // Fetch recent perceptual hashes for duplicate checking (private server-side only)
     const recentProofsSnap = await db
@@ -470,12 +580,15 @@ app.post('/api/verify-proof', async (req, res) => {
       currentStreakDays: Number(profile.streakDays) || 0,
     });
 
+    const safeProofMode = ['camera', 'screenshot', 'digital_api', 'android_usage'].includes(effectiveMode)
+      ? effectiveMode
+      : 'screenshot';
+
     const proofRecord = {
       ownerId: decoded.uid,
       serverId: String(serverId),
-      mode: ['camera', 'screenshot', 'digital_api', 'android_usage'].includes(effectiveMode)
-        ? effectiveMode
-        : 'screenshot',
+      nicheTag: resolvedNiche,
+      mode: safeProofMode,
       verdictTier: result.verdictTier,
       confidence: result.confidence,
       reasons: result.reasons.slice(0, 6),
@@ -486,7 +599,7 @@ app.post('/api/verify-proof', async (req, res) => {
     };
     const proofRef = await db.collection('proofs').add(proofRecord);
 
-    // Update user's tier/streak (positive-only unless explicitly flagged)
+    // Update user's tier, streak, and per-niche Anti-LARP Meter (server-only)
     const { streakDays, streakPct } = computeNextStreak({
       currentDays: Number(profile.streakDays) || 0,
       lastProofIso: profile.lastProofAt || null,
@@ -509,6 +622,20 @@ app.post('/api/verify-proof', async (req, res) => {
           : currentMajorTier;
     prevMajors[String(serverId)] = nextMajorTier;
 
+    const prevMeters =
+      profile.nicheMeters && typeof profile.nicheMeters === 'object'
+        ? { ...profile.nicheMeters }
+        : {};
+    const nextMeter = computeNextNicheMeter({
+      prev: prevMeters[resolvedNiche] || null,
+      mode: safeProofMode,
+      verdictTier: result.verdictTier,
+      nowIso: now,
+    });
+    if (nextMeter) {
+      prevMeters[resolvedNiche] = nextMeter;
+    }
+
     let bestTier = nextMajorTier;
     for (const tierVal of Object.values(prevMajors)) {
       if ((rank[tierVal] ?? 0) > (rank[bestTier] ?? 0)) {
@@ -520,6 +647,7 @@ app.post('/api/verify-proof', async (req, res) => {
       ...profile,
       trustTier: bestTier,
       verifiedMajors: prevMajors,
+      nicheMeters: prevMeters,
       streakDays,
       streakPct,
       lastProofAt: result.verdictTier === 'flagged' ? profile.lastProofAt || null : now,
@@ -576,6 +704,575 @@ app.post('/api/appeals', async (req, res) => {
   }
 });
 
+// Bootstrap or fetch current user's profile (@handle reserved) & private settings
+app.get('/api/me', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const { profile, settings } = await ensureUserBootstrap(decoded);
+    res.json({ ok: true, profile, settings });
+  } catch (err) {
+    console.error('me bootstrap failed:', err);
+    res.status(500).json({ error: 'Could not load your account right now.' });
+  }
+});
+
+// Update user profile customization (with atomic unique @handle swap)
+app.patch('/api/profile', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const { profile } = await ensureUserBootstrap(decoded);
+    const body = req.body || {};
+    const now = new Date().toISOString();
+
+    const nextDisplayName =
+      typeof body.displayName === 'string'
+        ? body.displayName.trim().slice(0, 64)
+        : profile.displayName;
+    if (!nextDisplayName) {
+      res.status(400).json({ error: 'Display name cannot be empty.' });
+      return;
+    }
+
+    let nextHandle = profile.handle;
+    if (typeof body.handle === 'string') {
+      const candidate = body.handle.trim().replace(/^@+/, '').toLowerCase();
+      if (!isValidHandleFormat(candidate)) {
+        res.status(400).json({ error: 'Handle must be 3-24 characters using lowercase letters, numbers, or _.' });
+        return;
+      }
+      if (candidate !== profile.handle) {
+        const oldRef = profile.handle ? db.collection('handles').doc(profile.handle) : null;
+        const newRef = db.collection('handles').doc(candidate);
+        const swapped = await db.runTransaction(async (tx) => {
+          const newSnap = await tx.get(newRef);
+          if (newSnap.exists && newSnap.data()?.uid !== decoded.uid) return false;
+          tx.set(newRef, { uid: decoded.uid, handle: candidate, updatedAt: now });
+          if (oldRef) {
+            const oldSnap = await tx.get(oldRef);
+            if (oldSnap.exists && oldSnap.data()?.uid === decoded.uid) {
+              tx.delete(oldRef);
+            }
+          }
+          return true;
+        });
+        if (!swapped) {
+          res.status(409).json({ error: `@${candidate} is already taken. Try another handle.` });
+          return;
+        }
+        nextHandle = candidate;
+      }
+    }
+
+    const nextBio = typeof body.bio === 'string' ? body.bio.trim().slice(0, 180) : profile.bio || '';
+    const nextStatus =
+      typeof body.customStatus === 'string'
+        ? body.customStatus.trim().slice(0, 80)
+        : profile.customStatus || '';
+    const nextPresence = ALLOWED_PRESENCES.includes(body.presence)
+      ? body.presence
+      : profile.presence || 'online';
+    const nextAvatarMode = ['sprite', 'emoji', 'google'].includes(body.avatarMode)
+      ? body.avatarMode
+      : profile.avatarMode || 'sprite';
+
+    let nextAvatarKey = profile.avatarKey || 'horse';
+    if (nextAvatarMode === 'sprite') {
+      nextAvatarKey = ALLOWED_AVATAR_PRESETS.includes(body.avatarKey) ? body.avatarKey : 'horse';
+    } else if (nextAvatarMode === 'emoji') {
+      const rawEmoji = typeof body.avatarKey === 'string' ? body.avatarKey.trim().slice(0, 8) : '';
+      nextAvatarKey = rawEmoji || '🐴';
+    } else {
+      nextAvatarKey = 'horse';
+    }
+
+    const nextBanner = ALLOWED_BANNER_HEXES.includes(body.bannerHex)
+      ? body.bannerHex
+      : profile.bannerHex || '#6AD9C5';
+    const nextShowStreak =
+      typeof body.showStreak === 'boolean' ? body.showStreak : profile.showStreak !== false;
+
+    let nextPinned = Array.isArray(profile.pinnedNiches) ? profile.pinnedNiches : [];
+    if (Array.isArray(body.pinnedNiches)) {
+      const seen = new Set();
+      nextPinned = [];
+      for (const raw of body.pinnedNiches) {
+        const clean = String(raw || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, '')
+          .slice(0, 24);
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          nextPinned.push(clean);
+          if (nextPinned.length >= 3) break;
+        }
+      }
+    }
+
+    const updatedProfile = {
+      ...profile,
+      displayName: nextDisplayName,
+      handle: nextHandle,
+      bio: nextBio,
+      customStatus: nextStatus,
+      presence: nextPresence,
+      avatarMode: nextAvatarMode,
+      avatarKey: nextAvatarKey,
+      bannerHex: nextBanner,
+      showStreak: nextShowStreak,
+      pinnedNiches: nextPinned,
+      updatedAt: now,
+    };
+    await db.collection('users').doc(decoded.uid).set(updatedProfile);
+    res.json({ ok: true, profile: updatedProfile });
+  } catch (err) {
+    console.error('profile update failed:', err);
+    res.status(500).json({ error: 'Could not save profile right now.' });
+  }
+});
+
+// Update private user settings (DM privacy + Appearance synced across PC & Android)
+app.patch('/api/settings', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const { settings } = await ensureUserBootstrap(decoded);
+    const body = req.body || {};
+    const now = new Date().toISOString();
+    const updated = {
+      uid: decoded.uid,
+      dmPolicy: ALLOWED_DM_POLICIES.includes(body.dmPolicy) ? body.dmPolicy : settings.dmPolicy,
+      accentTheme: ALLOWED_ACCENT_THEMES.includes(body.accentTheme)
+        ? body.accentTheme
+        : settings.accentTheme,
+      density: ALLOWED_DENSITIES.includes(body.density) ? body.density : settings.density,
+      backdropMotion:
+        typeof body.backdropMotion === 'boolean' ? body.backdropMotion : settings.backdropMotion,
+      updatedAt: now,
+    };
+    await db.collection('userSettings').doc(decoded.uid).set(updated);
+    res.json({ ok: true, settings: updated });
+  } catch (err) {
+    console.error('settings update failed:', err);
+    res.status(500).json({ error: 'Could not save settings right now.' });
+  }
+});
+
+// Send friend request by @handle or targetUid
+app.post('/api/friends/request', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    await ensureUserBootstrap(decoded);
+    const { handle = '', targetUid: rawTargetUid = '' } = req.body || {};
+    let targetUid = String(rawTargetUid || '').trim();
+
+    if (!targetUid && handle) {
+      const cleanHandle = String(handle).trim().replace(/^@+/, '').toLowerCase();
+      if (!isValidHandleFormat(cleanHandle)) {
+        res.status(400).json({ error: 'Enter a valid @handle (3-24 letters, numbers, or _).' });
+        return;
+      }
+      const handleSnap = await db.collection('handles').doc(cleanHandle).get();
+      if (!handleSnap.exists) {
+        res.status(404).json({ error: `No account found with @${cleanHandle}.` });
+        return;
+      }
+      targetUid = handleSnap.data()?.uid || '';
+    }
+
+    if (!targetUid) {
+      res.status(400).json({ error: 'Enter a @handle or pick a member to add.' });
+      return;
+    }
+    if (targetUid === decoded.uid) {
+      res.status(400).json({ error: 'You cannot add yourself as a friend.' });
+      return;
+    }
+
+    const targetSnap = await db.collection('users').doc(targetUid).get();
+    if (!targetSnap.exists) {
+      res.status(404).json({ error: 'That member was not found.' });
+      return;
+    }
+
+    const pairId = makePairId(decoded.uid, targetUid);
+    const relRef = db.collection('relationships').doc(pairId);
+    const now = new Date().toISOString();
+
+    const result = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(relRef);
+      if (snap.exists) {
+        const existing = snap.data();
+        if (existing.status === 'blocked') {
+          return { error: 'Cannot send a friend request to this account.', code: 403 };
+        }
+        if (existing.status === 'accepted') {
+          return { error: 'You are already friends.', code: 409 };
+        }
+        if (existing.status === 'pending') {
+          if (existing.requesterId === decoded.uid) {
+            return { error: 'Friend request is already pending.', code: 409 };
+          }
+          // Reverse request already existed -> auto-accept
+          const accepted = { ...existing, status: 'accepted', updatedAt: now };
+          tx.set(relRef, accepted);
+          return { relationship: accepted };
+        }
+      }
+      const created = {
+        pairId,
+        participants: [decoded.uid, targetUid].sort(),
+        requesterId: decoded.uid,
+        targetId: targetUid,
+        status: 'pending',
+        blockedBy: '',
+        createdAt: now,
+        updatedAt: now,
+      };
+      tx.set(relRef, created);
+      return { relationship: created };
+    });
+
+    if (result.error) {
+      res.status(result.code || 400).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ ok: true, relationship: { id: pairId, ...result.relationship } });
+  } catch (err) {
+    console.error('friend request failed:', err);
+    res.status(500).json({ error: 'Could not send friend request right now.' });
+  }
+});
+
+// Accept, decline/cancel, remove friend, block, or unblock
+app.post('/api/friends/respond', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const { pairId: rawPairId = '', targetUid = '', action = '' } = req.body || {};
+    const validActions = new Set(['accept', 'decline', 'remove', 'block', 'unblock']);
+    if (!validActions.has(action)) {
+      res.status(400).json({ error: 'Unknown relationship action.' });
+      return;
+    }
+
+    const pairId =
+      String(rawPairId || '').trim() ||
+      (targetUid ? makePairId(decoded.uid, String(targetUid).trim()) : '');
+    if (!pairId) {
+      res.status(400).json({ error: 'Missing target user.' });
+      return;
+    }
+
+    const relRef = db.collection('relationships').doc(pairId);
+    const now = new Date().toISOString();
+
+    const outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(relRef);
+
+      if (action === 'block') {
+        const otherUid = String(targetUid || '').trim() ||
+          (snap.exists ? (snap.data()?.participants || []).find((u) => u !== decoded.uid) : '');
+        if (!otherUid || otherUid === decoded.uid) {
+          return { error: 'Missing user to block.', code: 400 };
+        }
+        const blocked = {
+          pairId,
+          participants: [decoded.uid, otherUid].sort(),
+          requesterId: snap.exists ? snap.data()?.requesterId || decoded.uid : decoded.uid,
+          targetId: snap.exists ? snap.data()?.targetId || otherUid : otherUid,
+          status: 'blocked',
+          blockedBy: decoded.uid,
+          createdAt: snap.exists ? snap.data()?.createdAt || now : now,
+          updatedAt: now,
+        };
+        tx.set(relRef, blocked);
+        return { relationship: blocked };
+      }
+
+      if (!snap.exists) {
+        return { error: 'Relationship not found.', code: 404 };
+      }
+      const rel = snap.data();
+      if (!Array.isArray(rel.participants) || !rel.participants.includes(decoded.uid)) {
+        return { error: 'Not authorized for this relationship.', code: 403 };
+      }
+
+      if (action === 'accept') {
+        if (rel.status !== 'pending' || rel.targetId !== decoded.uid) {
+          return { error: 'Only the recipient can accept a pending request.', code: 403 };
+        }
+        const accepted = { ...rel, status: 'accepted', updatedAt: now };
+        tx.set(relRef, accepted);
+        return { relationship: accepted };
+      }
+
+      if (action === 'decline') {
+        if (rel.status !== 'pending') {
+          return { error: 'No pending request to decline.', code: 400 };
+        }
+        tx.delete(relRef);
+        return { removed: true };
+      }
+
+      if (action === 'remove') {
+        if (rel.status !== 'accepted') {
+          return { error: 'You are not currently friends.', code: 400 };
+        }
+        tx.delete(relRef);
+        return { removed: true };
+      }
+
+      if (action === 'unblock') {
+        if (rel.status !== 'blocked' || rel.blockedBy !== decoded.uid) {
+          return { error: 'Only the account that blocked can unblock.', code: 403 };
+        }
+        tx.delete(relRef);
+        return { removed: true };
+      }
+
+      return { error: 'Invalid action.', code: 400 };
+    });
+
+    if (outcome.error) {
+      res.status(outcome.code || 400).json({ error: outcome.error });
+      return;
+    }
+    res.json({ ok: true, ...outcome });
+  } catch (err) {
+    console.error('friend respond failed:', err);
+    res.status(500).json({ error: 'Could not update relationship right now.' });
+  }
+});
+
+// Open (or resume) a 1-on-1 private DM thread after checking block & recipient DM policy
+app.post('/api/dms/open', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const { profile: senderProfile } = await ensureUserBootstrap(decoded);
+    const targetUid = String(req.body?.targetUid || '').trim();
+    if (!targetUid || targetUid === decoded.uid) {
+      res.status(400).json({ error: 'Pick another member to start a direct message.' });
+      return;
+    }
+
+    const pairId = makePairId(decoded.uid, targetUid);
+    const [targetSnap, targetSettingsSnap, relSnap, threadSnap] = await Promise.all([
+      db.collection('users').doc(targetUid).get(),
+      db.collection('userSettings').doc(targetUid).get(),
+      db.collection('relationships').doc(pairId).get(),
+      db.collection('dmThreads').doc(pairId).get(),
+    ]);
+
+    if (!targetSnap.exists) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+
+    const relStatus = relSnap.exists ? relSnap.data()?.status || 'none' : 'none';
+    const recipientPolicy = targetSettingsSnap.exists
+      ? targetSettingsSnap.data()?.dmPolicy || 'friends_or_verified'
+      : 'friends_or_verified';
+
+    const gate = canSendDm({
+      senderProfile,
+      recipientProfile: targetSnap.data(),
+      recipientPolicy,
+      relationshipStatus: relStatus,
+    });
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.reason });
+      return;
+    }
+
+    if (threadSnap.exists) {
+      res.json({ ok: true, thread: { id: threadSnap.id, ...threadSnap.data() } });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const thread = {
+      threadId: pairId,
+      participants: [decoded.uid, targetUid].sort(),
+      lastMessageText: '',
+      lastMessageAt: now,
+      lastSenderId: '',
+      unreadBy: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.collection('dmThreads').doc(pairId).set(thread);
+    res.status(201).json({ ok: true, thread: { id: pairId, ...thread } });
+  } catch (err) {
+    console.error('dm open failed:', err);
+    res.status(500).json({ error: 'Could not open direct message right now.' });
+  }
+});
+
+// Send a 1-on-1 private DM message
+app.post('/api/dms/:threadId/messages', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const threadId = String(req.params.threadId || '').trim();
+    const cleanText = String(req.body?.text || '').trim();
+    if (!cleanText || cleanText.length > 1000) {
+      res.status(400).json({ error: 'Write between 1 and 1000 characters.' });
+      return;
+    }
+
+    const threadRef = db.collection('dmThreads').doc(threadId);
+    const threadSnap = await threadRef.get();
+    if (!threadSnap.exists) {
+      res.status(404).json({ error: 'Direct message thread not found.' });
+      return;
+    }
+    const thread = threadSnap.data();
+    if (!Array.isArray(thread.participants) || !thread.participants.includes(decoded.uid)) {
+      res.status(403).json({ error: 'Not a participant in this conversation.' });
+      return;
+    }
+
+    const otherUid = thread.participants.find((u) => u !== decoded.uid);
+    if (!otherUid) {
+      res.status(400).json({ error: 'Invalid conversation.' });
+      return;
+    }
+
+    const { profile: senderProfile } = await ensureUserBootstrap(decoded);
+    const [otherSnap, otherSettingsSnap, relSnap] = await Promise.all([
+      db.collection('users').doc(otherUid).get(),
+      db.collection('userSettings').doc(otherUid).get(),
+      db.collection('relationships').doc(threadId).get(),
+    ]);
+
+    const gate = canSendDm({
+      senderProfile,
+      recipientProfile: otherSnap.exists ? otherSnap.data() : {},
+      recipientPolicy: otherSettingsSnap.exists
+        ? otherSettingsSnap.data()?.dmPolicy || 'friends_or_verified'
+        : 'friends_or_verified',
+      relationshipStatus: relSnap.exists ? relSnap.data()?.status || 'none' : 'none',
+    });
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.reason });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const msgData = {
+      threadId,
+      senderId: decoded.uid,
+      text: cleanText,
+      createdAt: now,
+    };
+    const msgRef = await threadRef.collection('messages').add(msgData);
+    await threadRef.update({
+      lastMessageText: cleanText.slice(0, 120),
+      lastMessageAt: now,
+      lastSenderId: decoded.uid,
+      unreadBy: [otherUid],
+      updatedAt: now,
+    });
+    res.status(201).json({ ok: true, message: { id: msgRef.id, ...msgData } });
+  } catch (err) {
+    console.error('dm send failed:', err);
+    res.status(500).json({ error: 'Could not send message right now.' });
+  }
+});
+
+// Mark DM thread read for current user
+app.post('/api/dms/:threadId/read', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const threadId = String(req.params.threadId || '').trim();
+    const threadRef = db.collection('dmThreads').doc(threadId);
+    const snap = await threadRef.get();
+    if (!snap.exists) {
+      res.status(404).json({ error: 'Conversation not found.' });
+      return;
+    }
+    const thread = snap.data();
+    if (!Array.isArray(thread.participants) || !thread.participants.includes(decoded.uid)) {
+      res.status(403).json({ error: 'Not authorized.' });
+      return;
+    }
+    const nextUnread = (Array.isArray(thread.unreadBy) ? thread.unreadBy : []).filter(
+      (u) => u !== decoded.uid
+    );
+    await threadRef.update({ unreadBy: nextUnread });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('dm read failed:', err);
+    res.status(500).json({ error: 'Could not mark read.' });
+  }
+});
+
+// Delete own message inside a DM thread
+app.delete('/api/dms/:threadId/messages/:messageId', async (req, res) => {
+  const decoded = await requireAuth(req, res);
+  if (!decoded) return;
+  try {
+    const threadId = String(req.params.threadId || '').trim();
+    const messageId = String(req.params.messageId || '').trim();
+    const threadRef = db.collection('dmThreads').doc(threadId);
+    const threadSnap = await threadRef.get();
+    if (!threadSnap.exists) {
+      res.status(404).json({ error: 'Conversation not found.' });
+      return;
+    }
+    const thread = threadSnap.data();
+    if (!Array.isArray(thread.participants) || !thread.participants.includes(decoded.uid)) {
+      res.status(403).json({ error: 'Not authorized.' });
+      return;
+    }
+
+    const msgRef = threadRef.collection('messages').doc(messageId);
+    const msgSnap = await msgRef.get();
+    if (!msgSnap.exists) {
+      res.status(404).json({ error: 'Message not found.' });
+      return;
+    }
+    if (msgSnap.data()?.senderId !== decoded.uid) {
+      res.status(403).json({ error: 'You can only delete your own messages.' });
+      return;
+    }
+
+    await msgRef.delete();
+
+    // Refresh thread preview from latest remaining message
+    const latestSnap = await threadRef
+      .collection('messages')
+      .orderBy('createdAt', 'desc')
+      .limit(1)
+      .get();
+    const now = new Date().toISOString();
+    if (latestSnap.empty) {
+      await threadRef.update({
+        lastMessageText: '',
+        lastSenderId: '',
+        updatedAt: now,
+      });
+    } else {
+      const latest = latestSnap.docs[0].data();
+      await threadRef.update({
+        lastMessageText: String(latest.text || '').slice(0, 120),
+        lastMessageAt: latest.createdAt || now,
+        lastSenderId: latest.senderId || '',
+        updatedAt: now,
+      });
+    }
+    res.json({ ok: true, deletedId: messageId });
+  } catch (err) {
+    console.error('dm delete failed:', err);
+    res.status(500).json({ error: 'Could not delete message right now.' });
+  }
+});
+
 // Serve built Vite SPA
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
@@ -586,5 +1283,5 @@ app.get('/{*splat}', (_req, res) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(port, host, () => {
-  console.log(`Horsey 0.32v running at http://localhost:${port}`);
+  console.log(`Horsey 0.40v running at http://localhost:${port}`);
 });

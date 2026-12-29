@@ -16,7 +16,7 @@ interface Firefly {
  * - Sparse drifting firefly dots in the twilight margins
  * - Battery-safe (~12fps), pauses when hidden or prefers-reduced-motion is enabled.
  */
-export function MeadowAsciiBackdrop() {
+export function MeadowAsciiBackdrop({ animated = true }: { animated?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -25,7 +25,8 @@ export function MeadowAsciiBackdrop() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion =
+      !animated || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let rafId: number | null = null;
     let lastDraw = 0;
     let width = window.innerWidth;
@@ -125,7 +126,7 @@ export function MeadowAsciiBackdrop() {
       window.removeEventListener('resize', resize);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [animated]);
 
   return (
     <div
