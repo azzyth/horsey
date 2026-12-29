@@ -7,7 +7,7 @@
         "id": { "type": "string", "required": true, "maxLength": 40 },
         "name": { "type": "string", "required": true, "maxLength": 80 },
         "shortName": { "type": "string", "required": true, "maxLength": 32 },
-        "side": { "type": "string", "required": true, "enum": ["media", "activity"] },
+        "code": { "type": "string", "required": true, "maxLength": 16 },
         "template": { "type": "string", "required": true, "enum": ["hybrid", "activity", "gear"] },
         "emoji": { "type": "string", "required": true, "maxLength": 12 },
         "iconKey": { "type": "string", "required": true, "maxLength": 32 },
@@ -19,12 +19,13 @@
       }
     },
     "users": {
-      "description": "PII-free public member profiles for chat badges and streak rings.",
+      "description": "PII-free public member profiles for chat badges, per-Major-Category verification, and streak rings.",
       "fields": {
         "uid": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
         "displayName": { "type": "string", "required": true, "maxLength": 64 },
         "photoURL": { "type": "string", "required": false, "maxLength": 500 },
         "trustTier": { "type": "string", "required": true, "enum": ["lobby", "newcomer", "provisional", "verified", "core", "flagged"] },
+        "verifiedMajors": { "type": "map", "required": false },
         "streakDays": { "type": "number", "required": true },
         "streakPct": { "type": "number", "required": true },
         "lastProofAt": { "type": "string", "required": false, "maxLength": 64 },
@@ -33,10 +34,11 @@
       }
     },
     "messages": {
-      "description": "Hybrid community chat messages (public lobby + verified inner channels). Written via verified backend to prevent badge spoofing.",
+      "description": "Board chat messages (open lobby + Major-verified sub-boards) with optional sub-niche tag.",
       "fields": {
         "serverId": { "type": "string", "required": true, "maxLength": 40 },
         "channelId": { "type": "string", "required": true, "maxLength": 40 },
+        "tag": { "type": "string", "required": false, "maxLength": 32 },
         "authorId": { "type": "string", "required": true, "maxLength": 128 },
         "authorName": { "type": "string", "required": true, "maxLength": 64 },
         "authorAvatar": { "type": "string", "required": false, "maxLength": 500 },

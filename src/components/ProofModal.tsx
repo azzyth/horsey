@@ -118,7 +118,7 @@ export function ProofModal({
   const [tab, setTab] = useState<ProofTab>('camera');
   const [isNewcomer, setIsNewcomer] = useState(false);
   const [provider, setProvider] = useState<'anilist' | 'github'>(
-    server.id === 'ai-ml' ? 'github' : 'anilist'
+    server.id === 'interests' || server.id === 'other' ? 'github' : 'anilist'
   );
   const [handle, setHandle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -379,10 +379,10 @@ export function ProofModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-[var(--color-cream)]">
-              Prove You&apos;re Real
+              Verify for {server.name}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-sage-muted)]">
-              {server.name} · No raw video stored; metadata auto-purges in 7 days.
+              One quick check unlocks every board under {server.name}. Raw frames stay private and clear out after 7 days.
             </p>
           </div>
           <button

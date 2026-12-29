@@ -1,18 +1,20 @@
 rules_version = '2';
 
 // Assumed Data Model (database: horsey-db)
-// - servers/{serverId}: server-seeded public community catalog (id, name, shortName, side, template, emoji, iconKey, accentHex, description, memberCount, isStarter, channels[])
-// - users/{uid}: PII-free public member profile (uid [immutable], displayName, photoURL?, trustTier [server-managed], streakDays [server-managed], streakPct [server-managed], lastProofAt? [server-managed], joinedAt [immutable], updatedAt)
-// - messages/{messageId}: server-stamped hybrid chat message (serverId, channelId, authorId, authorName, authorAvatar?, authorTier, isVerifiedChannel, text, createdAt). Read-open to authenticated users for community preview; posting to verified-only channels enforced server-side.
+// - servers/{serverId}: server-seeded 5 Major Categories (jp, games, interests, creative, other) with /code/ boards & sub-niche tags
+// - users/{uid}: PII-free public member profile (uid [immutable], displayName, photoURL?, trustTier [server-managed], verifiedMajors [server-managed map of majorId -> tier], streakDays [server-managed], streakPct [server-managed], lastProofAt? [server-managed], joinedAt [immutable], updatedAt)
+// - messages/{messageId}: server-stamped board message (serverId, channelId, tag?, authorId, authorName, authorAvatar?, authorTier, isVerifiedChannel, text, createdAt). Readable by authenticated users; verified board posting enforced server-side per Major Category.
 // - proofs/{proofId}: private proof vault metadata (ownerId [immutable], serverId, mode, verdictTier, confidence, reasons[], pHash, showcased, rawPurgeAt, createdAt)
-// - appeals/{appealId}: owner-submitted appeal records created exclusively via POST /api/appeals (Admin SDK verifies proof existence, ownership, and matching serverId)
+// - appeals/{appealId}: owner-submitted appeal records created exclusively via POST /api/appeals (Admin SDK verifies proof ownership and matching serverId)
+// - challenges/{challengeId}: single-use 60s camera / 10m bio-code verification nonces (server-only via Admin SDK)
 //
 // Access Matrix
 // - servers: get/list -> authenticated; create/update/delete -> server-only (Admin SDK)
-// - users: get/list -> authenticated (PII-free); create -> owner only (lowest tier 'lobby', 0 streak, no lastProofAt); update -> owner only (displayName, photoURL, updatedAt); delete -> false
-// - messages: get/list -> authenticated; create/update/delete -> server-only (Admin SDK stamps authoritative authorTier)
+// - users: get/list -> authenticated (PII-free); create -> owner only (lowest tier 'lobby', empty verifiedMajors, 0 streak, no lastProofAt); update -> owner only (displayName, photoURL, updatedAt); delete -> false
+// - messages: get/list -> authenticated; create/update/delete -> server-only (Admin SDK stamps authoritative authorTier per Major Category)
 // - proofs: get/list -> owner only; create/update/delete -> server-only (Admin SDK)
-// - appeals: get/list -> owner only; create/update/delete -> server-only (Admin SDK verifies proofId/serverId ownership)
+// - appeals: get/list -> owner only; create/update/delete -> server-only (Admin SDK)
+// - challenges: read/write -> server-only (Admin SDK)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -40,11 +42,12 @@ service cloud.firestore {
 
     function isValidUserCreate(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'trustTier', 'streakDays', 'streakPct', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
         && (!('photoURL' in data) || isValidUrlOrEmpty(data.photoURL))
         && data.trustTier == 'lobby'
+        && (!('verifiedMajors' in data) || (data.verifiedMajors is map && data.verifiedMajors.size() == 0))
         && data.streakDays is number && data.streakDays == 0
         && data.streakPct is number && data.streakPct == 0
         && (!('lastProofAt' in data) || data.lastProofAt == null)
@@ -54,11 +57,11 @@ service cloud.firestore {
 
     function isValidUserUpdate(data) {
       return data.keys().hasAll(['uid', 'displayName', 'trustTier', 'streakDays', 'streakPct', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt', 'updatedAt'])
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
         && (!('photoURL' in data) || isValidUrlOrEmpty(data.photoURL))
         && isValidIsoDate(data.updatedAt)
-        && areImmutableFieldsUnchanged(['uid', 'trustTier', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt']);
+        && areImmutableFieldsUnchanged(['uid', 'trustTier', 'verifiedMajors', 'streakDays', 'streakPct', 'lastProofAt', 'joinedAt']);
     }
 
     match /servers/{serverId} {
@@ -91,9 +94,7 @@ service cloud.firestore {
     }
 
     match /challenges/{challengeId} {
-      allow get: if isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
-      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create, update, delete: if false;
+      allow read, write: if false;
     }
 
     match /{document=**} {

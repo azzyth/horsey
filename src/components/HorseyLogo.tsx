@@ -6,20 +6,18 @@ interface HorseyLogoProps {
 }
 
 /**
- * Top-left Horsey brand mark:
- * Option 3 smiling pixel/ASCII horse profile (mint -> lavender tint)
- * paired with crisp lowercase "horsey" wordmark and 0.10v badge.
+ * Top-left Horsey mark: airy hatched smiling horse head paired with lowercase "horsey" and 0.30v.
  */
 export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoProps) {
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      <div className="animate-horsey-glow relative flex items-center justify-center rounded-xl border border-white/10 bg-[#18211d]/80 p-1 shadow-[0_0_20px_rgba(106,217,197,0.12)]">
+      <div className="animate-horsey-glow relative flex items-center justify-center rounded-xl border border-white/10 bg-[#141b18]/75 p-1">
         <AsciiEmojiSprite
           iconKey="horse"
           accentHex="#6AD9C5"
-          size={compact ? 28 : 34}
+          size={compact ? 34 : 44}
           density="fine"
-          label="Smiling Horsey ASCII mascot"
+          label="Smiling horsey ASCII mascot"
         />
       </div>
       {!compact && (
@@ -35,7 +33,7 @@ export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoPr
           </div>
           {showVersion && (
             <span className="mt-1 font-pixel text-[11px] text-[var(--color-sage-muted)]">
-              0.20v · live
+              0.30v
             </span>
           )}
         </div>

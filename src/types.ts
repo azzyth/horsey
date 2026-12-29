@@ -8,16 +8,18 @@ export type TrustTier =
 
 export interface ServerChannel {
   id: string;
+  code: string;
   name: string;
   topic: string;
   verifiedOnly: boolean;
+  tags?: string[];
 }
 
 export interface CommunityServer {
   id: string;
   name: string;
   shortName: string;
-  side: 'media' | 'activity';
+  code: string;
   template: 'hybrid' | 'activity' | 'gear';
   emoji: string;
   iconKey: string;
@@ -33,6 +35,7 @@ export interface MemberProfile {
   displayName: string;
   photoURL?: string;
   trustTier: TrustTier;
+  verifiedMajors?: Record<string, TrustTier>;
   streakDays: number;
   streakPct: number;
   lastProofAt?: string | null;
@@ -44,6 +47,7 @@ export interface ChatMessage {
   id: string;
   serverId: string;
   channelId: string;
+  tag?: string;
   authorId: string;
   authorName: string;
   authorAvatar?: string;

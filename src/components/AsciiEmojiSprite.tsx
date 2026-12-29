@@ -1,81 +1,61 @@
 import { useEffect, useRef } from 'react';
 
 interface AsciiEmojiSpriteProps {
-  /** Starter silhouette key ('horse'|'manga'|'books'|'chip'|'dumbbell'|'shoe'|'bike'|'controller'|'coffee') or 'emoji' */
   iconKey: string;
-  /** Unicode emoji used whenever iconKey === 'emoji' or fallback */
   emoji?: string;
-  /** Soft pastel tint for the ASCII glyph dots */
   accentHex?: string;
-  /** Target square pixel dimension of the sprite */
   size?: number;
-  /** Matrix resolution ('fine' = sharper, 'chunky' = retro pixel-ASCII) */
   density?: 'fine' | 'chunky';
-  /** Optional className */
   className?: string;
-  /** Accessible label */
   label?: string;
 }
 
-// High-contrast crisp vector paths (viewBox 0 0 24 24) so starter ASCII-art emoji sprites
-// look identical across Windows, macOS, Linux, and Android.
+// Clean, high-legibility silhouettes for Horsey's smiling head logo, 5 Major Categories, and preview.
+// Rendered as sparse hatched ASCII (edge contour glyphs + translucent interior hatching) so every
+// glyph breathes instead of fusing into a dense pixel blob.
 const SILHOUETTE_SVG: Record<string, string> = {
-  horse: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
-    <path d="M10.5 2.5L13 5.2L15.2 2.8L16.2 6.8C17.6 8.3 18.8 10.6 19.6 13.5L21 15.8C21.3 16.5 20.9 17.4 20.1 17.6L17.4 18.2C16.7 18.4 16.1 17.9 15.9 17.2L15.4 15.3C14.8 16.7 14 18.5 13.6 21H5.6C6 16.8 5.2 12.2 6.8 8.3C7.7 6.1 9.1 4.4 10.5 2.5Z"/>
-    <circle cx="14.5" cy="9.5" r="1.2" fill="black"/>
-    <path d="M15.8 13.6Q17.4 14.5 18.6 13.3" stroke="black" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  horse: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="white">
+    <path d="M9.5 3L12.6 6.4L15.4 3.4L17 7.8C19 9.5 20.6 12.2 21.8 15.6L23.5 18.2C24 19.1 23.4 20.3 22.3 20.6L19.1 21.3C18.2 21.5 17.3 20.9 17 19.9L16.3 17.8C15.5 19.7 14.5 22 14 25H4.8C5.4 20 4.4 14.3 6.3 9.7C7.3 7.2 8.2 5.2 9.5 3Z"/>
+    <circle cx="15.8" cy="11.2" r="1.5" fill="black"/>
+    <path d="M17.2 16Q19.3 17.4 21 15.6" stroke="black" stroke-width="1.6" fill="none" stroke-linecap="round"/>
   </svg>`,
-  manga: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round">
-    <path d="M2.5 5.5C6.5 4.8 9.8 5.5 12 7C14.2 5.5 17.5 4.8 21.5 5.5V19C17.5 18.2 14.2 18.8 12 20.2C9.8 18.8 6.5 18.2 2.5 19Z" fill="rgba(255,255,255,0.28)"/>
-    <line x1="12" y1="7" x2="12" y2="20"/>
-    <rect x="5" y="8.5" width="4.5" height="3.2" fill="white" stroke="none"/>
-    <rect x="5" y="13.2" width="4.5" height="2.8" fill="white" stroke="none"/>
-    <rect x="14.5" y="8.5" width="4.5" height="7.5" fill="white" stroke="none"/>
+  torii: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="white">
+    <path d="M2.5 6.5Q14 9 25.5 6.5V9.5Q14 11.4 2.5 9.5Z"/>
+    <rect x="4.5" y="11.8" width="19" height="2.4" rx="0.8"/>
+    <rect x="7.5" y="9.2" width="2.8" height="15.3" rx="0.8"/>
+    <rect x="17.7" y="9.2" width="2.8" height="15.3" rx="0.8"/>
+    <rect x="12.8" y="9.2" width="2.4" height="3.6"/>
   </svg>`,
-  books: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
-    <rect x="4" y="4" width="14" height="4.2" rx="1.2" transform="rotate(-4 11 6)"/>
-    <rect x="5.5" y="9.8" width="14.5" height="4.4" rx="1.2" transform="rotate(2 12 12)"/>
-    <rect x="3.8" y="15.6" width="15.5" height="4.5" rx="1.2"/>
-    <rect x="6" y="17.1" width="9" height="1.4" fill="black"/>
+  controller: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="white">
+    <path d="M7.5 9.5H20.5C23.8 9.5 25.8 12.8 25.1 17.6C24.7 20.4 22.8 21.8 20.9 20.2L18.3 17.8H9.7L7.1 20.2C5.2 21.8 3.3 20.4 2.9 17.6C2.2 12.8 4.2 9.5 7.5 9.5Z"/>
+    <path d="M7.4 14H11.4M9.4 12V16" stroke="black" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="17.6" cy="13.2" r="1.15" fill="black"/>
+    <circle cx="20.2" cy="15.1" r="1.15" fill="black"/>
   </svg>`,
-  chip: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round">
-    <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="rgba(255,255,255,0.32)"/>
-    <rect x="9.8" y="9.8" width="4.4" height="4.4" fill="white" stroke="none"/>
-    <path d="M9 3V6.5M12 3V6.5M15 3V6.5M9 17.5V21M12 17.5V21M15 17.5V21M3 9H6.5M3 12H6.5M3 15H6.5M17.5 9H21M17.5 12H21M17.5 15H21"/>
+  chip: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+    <rect x="7.5" y="7.5" width="13" height="13" rx="2.4" fill="rgba(255,255,255,0.45)"/>
+    <rect x="11.4" y="11.4" width="5.2" height="5.2" fill="white" stroke="none"/>
+    <path d="M10.5 3.2V7.2M14 3.2V7.2M17.5 3.2V7.2M10.5 20.8V24.8M14 20.8V24.8M17.5 20.8V24.8M3.2 10.5H7.2M3.2 14H7.2M3.2 17.5H7.2M20.8 10.5H24.8M20.8 14H24.8M20.8 17.5H24.8"/>
   </svg>`,
-  dumbbell: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
-    <rect x="2" y="8" width="2.8" height="8" rx="1"/>
-    <rect x="5.2" y="6" width="3.2" height="12" rx="1.1"/>
-    <rect x="8.4" y="10.6" width="7.2" height="2.8" rx="0.8"/>
-    <rect x="15.6" y="6" width="3.2" height="12" rx="1.1"/>
-    <rect x="19.2" y="8" width="2.8" height="8" rx="1"/>
+  palette: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="white">
+    <path d="M14 3.5C7.9 3.5 3.2 8.1 3.2 14.1C3.2 20.1 8 24.5 13.7 24.5C15.8 24.5 17 23.2 16.5 21.4C16.1 20 17 18.8 18.5 18.8H20.4C23.1 18.8 24.8 16.8 24.8 13.9C24.8 8 20.1 3.5 14 3.5Z"/>
+    <circle cx="8.8" cy="11.2" r="1.6" fill="black"/>
+    <circle cx="13.2" cy="8.4" r="1.6" fill="black"/>
+    <circle cx="18.3" cy="9.6" r="1.6" fill="black"/>
+    <circle cx="8.6" cy="16.2" r="1.6" fill="black"/>
   </svg>`,
-  shoe: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
-    <path d="M3.5 15.5V11L7.8 6.5L11.2 9.4C13 11.2 15.5 12 18.8 12.6C20.5 13 21.5 14.3 21.5 16V17.4H3.5V15.5Z"/>
-    <rect x="3" y="17.8" width="19" height="1.8" rx="0.9"/>
-    <line x1="9" y1="10.5" x2="11" y2="8.8" stroke="black" stroke-width="1.2"/>
-    <line x1="11.5" y1="12.2" x2="13.5" y2="10.8" stroke="black" stroke-width="1.2"/>
+  compass: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="2">
+    <circle cx="14" cy="14" r="10.2"/>
+    <polygon points="14,6.2 16.6,14 14,21.8 11.4,14" fill="white" stroke="none"/>
+    <circle cx="14" cy="14" r="1.6" fill="black" stroke="none"/>
   </svg>`,
-  bike: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="6.2" cy="15.8" r="4"/>
-    <circle cx="17.8" cy="15.8" r="4"/>
-    <path d="M6.2 15.8L10.2 9.5H15.2L17.8 15.8M10.2 9.5L12 15.8H6.2M8.8 7.8H11.5M14.6 7.5H17"/>
-  </svg>`,
-  controller: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
-    <path d="M6.5 8.5H17.5C20.2 8.5 22 11.2 21.5 15.2C21.2 17.6 19.6 18.8 18 17.5L15.8 15.5H8.2L6 17.5C4.4 18.8 2.8 17.6 2.5 15.2C2 11.2 3.8 8.5 6.5 8.5Z"/>
-    <path d="M6.5 12H9.5M8 10.5V13.5" stroke="black" stroke-width="1.5" stroke-linecap="round"/>
-    <circle cx="15.2" cy="11.6" r="0.95" fill="black"/>
-    <circle cx="17.2" cy="13" r="0.95" fill="black"/>
-  </svg>`,
-  coffee: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round">
-    <path d="M8.5 4.2C8.5 5.4 9.5 5.4 9.5 6.6M12 3.4C12 4.8 13 4.8 13 6.2M15.5 4.2C15.5 5.4 16.5 5.4 16.5 6.6"/>
-    <path d="M5 9H17V14.5C17 17.5 14.5 19.5 11 19.5C7.5 19.5 5 17.5 5 14.5V9Z" fill="white"/>
-    <path d="M17 10.5H18.8C20.3 10.5 21 11.5 21 12.8C21 14 20.1 15 18.8 15H17"/>
-    <line x1="4.5" y1="21" x2="17.5" y2="21"/>
+  coffee: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+    <path d="M10 4.8C10 6.2 11.2 6.2 11.2 7.6M14 3.8C14 5.4 15.2 5.4 15.2 7M18 4.8C18 6.2 19.2 6.2 19.2 7.6"/>
+    <path d="M5.8 10.5H19.6V17C19.6 20.5 16.7 22.8 12.7 22.8C8.7 22.8 5.8 20.5 5.8 17V10.5Z" fill="white"/>
+    <path d="M19.6 12.3H21.8C23.5 12.3 24.4 13.4 24.4 14.9C24.4 16.4 23.4 17.5 21.8 17.5H19.6"/>
+    <line x1="5" y1="24.6" x2="20.4" y2="24.6"/>
   </svg>`,
 };
-
-const GLYPH_RAMP = '.:+*#';
 
 function parseHex(hex = '#6AD9C5'): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -88,14 +68,16 @@ function parseHex(hex = '#6AD9C5'): [number, number, number] {
 }
 
 /**
- * Renders ANY emoji or starter icon silhouette as a crisp, unmistakable mini ASCII-art sprite.
- * Preserves the exact recognizable emoji shape while styling every cell as a tiny monospace glyph.
+ * Renders crisp, airy hatched ASCII-art sprites (inspired by translucent terminal art).
+ * Boundary cells use directional outline characters (`|`, `-`, `/`, `\`, `+`), while
+ * interior cells alternate delicate hatching (`:`, `/`, `·`) with transparent negative space
+ * so glyphs stay legible instead of clumping into a dense pixel block.
  */
 export function AsciiEmojiSprite({
   iconKey,
   emoji = '✨',
   accentHex = '#6AD9C5',
-  size = 44,
+  size = 46,
   density = 'fine',
   className = '',
   label,
@@ -113,9 +95,11 @@ export function AsciiEmojiSprite({
     canvas.height = Math.round(size * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const cols = density === 'chunky' ? 13 : 19;
-    const rows = cols;
-    const cell = size / cols;
+    // Sparse character grid: roomy cells so each ASCII character reads cleanly
+    const cols = density === 'chunky' ? 9 : 12;
+    const rows = density === 'chunky' ? 9 : 11;
+    const cellW = size / cols;
+    const cellH = size / rows;
 
     const off = document.createElement('canvas');
     off.width = cols;
@@ -125,41 +109,74 @@ export function AsciiEmojiSprite({
 
     const [ar, ag, ab] = parseHex(accentHex);
 
-    const drawAsciiFromBitmap = (useEmojiColors: boolean) => {
+    const drawAiryAscii = (useEmojiColors: boolean) => {
       const data = oCtx.getImageData(0, 0, cols, rows).data;
+      const mask = new Float32Array(cols * rows);
+      for (let i = 0; i < cols * rows; i += 1) {
+        const a = data[i * 4 + 3] / 255;
+        const lum = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
+        mask[i] = a > 0.2 ? lum * a : 0;
+      }
+
       ctx.clearRect(0, 0, size, size);
-      ctx.font = `${Math.max(4, Math.round(cell * 1.18))}px "Departure Mono", ui-monospace, monospace`;
+      const fontPx = Math.max(6, Math.round(Math.min(cellW, cellH) * 1.48));
+      ctx.font = `${fontPx}px "Departure Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
+      const at = (x: number, y: number) =>
+        x >= 0 && x < cols && y >= 0 && y < rows ? mask[y * cols + x] : 0;
+
       for (let y = 0; y < rows; y += 1) {
         for (let x = 0; x < cols; x += 1) {
-          const idx = (y * cols + x) * 4;
-          const a = data[idx + 3] / 255;
-          if (a < 0.18) continue;
+          const val = mask[y * cols + x];
+          if (val < 0.18) continue;
 
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          const intensity = Math.max(0.18, Math.min(1, lum * a + a * 0.25));
-          const ch = GLYPH_RAMP[Math.min(GLYPH_RAMP.length - 1, Math.floor(intensity * GLYPH_RAMP.length))];
+          const up = at(x, y - 1) >= 0.18;
+          const down = at(x, y + 1) >= 0.18;
+          const left = at(x - 1, y) >= 0.18;
+          const right = at(x + 1, y) >= 0.18;
+          const isEdge = !up || !down || !left || !right;
 
-          if (useEmojiColors) {
-            const mr = Math.round(r * 0.65 + ar * 0.35);
-            const mg = Math.round(g * 0.65 + ag * 0.35);
-            const mb = Math.round(b * 0.65 + ab * 0.35);
-            ctx.fillStyle = `rgba(${mr}, ${mg}, ${mb}, ${Math.min(1, 0.55 + intensity * 0.45).toFixed(2)})`;
+          let ch = '';
+          let alpha = 0.85;
+
+          if (isEdge) {
+            if (!up && !left) ch = '/';
+            else if (!up && !right) ch = '\\';
+            else if (!down && !left) ch = '\\';
+            else if (!down && !right) ch = '/';
+            else if (!left || !right) ch = '|';
+            else ch = '-';
+            alpha = 0.72 + val * 0.24;
           } else {
-            // Soft gradient tint across the ASCII horse & starter icons (mint -> lavender feel for horse)
-            const mix = iconKey === 'horse' ? x / cols : y / rows * 0.35;
+            // Sparse translucent interior hatching (like veil's airy horse texture)
+            if ((x + y) % 2 === 0) {
+              ch = val > 0.72 ? '/' : ':';
+              alpha = 0.34 + val * 0.22;
+            } else if (val > 0.82 && (x * 3 + y) % 3 === 0) {
+              ch = '.';
+              alpha = 0.26;
+            } else {
+              continue; // Intentional negative space keeps sprite light and crisp
+            }
+          }
+
+          const idx = (y * cols + x) * 4;
+          if (useEmojiColors) {
+            const mr = Math.round(data[idx] * 0.62 + ar * 0.38);
+            const mg = Math.round(data[idx + 1] * 0.62 + ag * 0.38);
+            const mb = Math.round(data[idx + 2] * 0.62 + ab * 0.38);
+            ctx.fillStyle = `rgba(${mr}, ${mg}, ${mb}, ${Math.min(0.96, alpha).toFixed(2)})`;
+          } else {
+            const mix = iconKey === 'horse' ? x / cols : (y / rows) * 0.28;
             const cr = Math.round(ar * (1 - mix) + 184 * mix);
             const cg = Math.round(ag * (1 - mix) + 168 * mix);
             const cb = Math.round(ab * (1 - mix) + 248 * mix);
-            ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${Math.min(1, 0.45 + intensity * 0.55).toFixed(2)})`;
+            ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${Math.min(0.96, alpha).toFixed(2)})`;
           }
 
-          ctx.fillText(ch, x * cell + cell * 0.5, y * cell + cell * 0.54);
+          ctx.fillText(ch, x * cellW + cellW * 0.5, y * cellH + cellH * 0.54);
         }
       }
     };
@@ -172,7 +189,7 @@ export function AsciiEmojiSprite({
         if (cancelled) return;
         oCtx.clearRect(0, 0, cols, rows);
         oCtx.drawImage(img, 0, 0, cols, rows);
-        drawAsciiFromBitmap(false);
+        drawAiryAscii(false);
       };
       img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
       return () => {
@@ -180,13 +197,12 @@ export function AsciiEmojiSprite({
       };
     }
 
-    // Dynamic Unicode emoji -> ASCII-art sprite for ANY user-created niche!
     oCtx.clearRect(0, 0, cols, rows);
-    oCtx.font = `${Math.round(cols * 0.84)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    oCtx.font = `${Math.round(Math.min(cols, rows) * 0.85)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     oCtx.textAlign = 'center';
     oCtx.textBaseline = 'middle';
     oCtx.fillText(emoji || '✨', cols * 0.5, rows * 0.54);
-    drawAsciiFromBitmap(true);
+    drawAiryAscii(true);
   }, [iconKey, emoji, accentHex, size, density]);
 
   return (

@@ -1,4 +1,4 @@
-# horsey (`0.20v`)
+# horsey (`0.30v`)
 
 ```text
            ,--,
@@ -28,22 +28,25 @@ _ /_//___\\ __|| ___\\ __\\ ____
 
 Live app: https://horsey-diqtqaiaeq-de.a.run.app
 
-Horsey is a small community chat app for PC and Android built around one simple problem: in most hobby servers, it is hard to tell who actually spends time in the niche and who is just reposting someone else's photos. Horsey mixes live camera check-ins, read-only account checks (for people who prefer digital collections), and a calm lobby where beginners are welcome from day one.
+Horsey is a family-friendly community board app for PC and Android. Most hobby servers make it hard to tell who actually spends time in the topic and who is just reposting someone else's photos. Horsey fixes that without getting in your way: you verify once per major category, and every sub-board under it opens up.
 
-This is version `0.11v`, an early working build. Open it in Chrome, Edge, or Brave and click **Install app** (or the address-bar install icon) to run it in its own standalone desktop or Android window.
+This is version `0.30v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
 
 ## What's inside right now
 
-- Seven starter communities split across media (`Manga & Anime`, `Books & Reading`, `Science, AI & ML`) and activity (`Gym & Strength`, `Jogging & Running`, `Cycling`, `Gaming & Desk Setup`).
-- Hybrid rooms in each community. Anyone can open and chat in `#lobby`, while verified rooms (`verified-shelf`, `verified-lab`, `verified-log`, and so on) require a `Newcomer`, `Verified`, or `Core` badge stamped by the server.
-- A three-path proof flow (`Prove You're Real`):
-  - Live camera check-in (or photo upload fallback) with glare, brightness, motion, and duplicate-hash checks.
-  - Read-only digital verification through public `AniList` or `GitHub` usernames if you do not keep physical shelves or gear.
-  - Cropped screenshot upload, which grants a `Provisional` badge after basic integrity checks.
-- A separate `Newcomer` badge so someone on day one at the gym or buying their first manga box set is welcomed instead of flagged.
-- Private proof records. Horsey only stores hashes, numeric features, confidence, reasons, and a 7-day purge timestamp rather than dumping raw photos into a public feed.
-- One-tap appeals if a check flags you by mistake. Nothing auto-bans from the score alone.
-- Ambient meadow ASCII background and mini ASCII-art emoji sprites for the left server rail. Click the `+` button on the rail to preview how any custom niche name turns into an emoji sprite (for example, `Coffee & Espresso` turns into an ASCII coffee cup).
+- Five family-friendly major categories arranged like classic `/code/` boards:
+  - **Japanese Culture:** `/a/` Anime & Manga, `/c/` Cosplay & Crafts, `/jp/` Language & Life
+  - **Video Games:** `/v/` General Gaming, `/vg/` Strategy & Co-op, `/vr/` Retro & Handhelds
+  - **Interests:** `/g/` Technology (`#ml-ai`, `#cybersec`, `#linux`, `#hardware`, `#webdev`), `/fit/` Fitness & Outdoors, `/co/` Comics, `/tv/` Film & Shows, `/o/` Autos & Bikes
+  - **Creative:** `/ic/` Drawing & Art, `/p/` Photography, `/mu/` Music & Audio, `/lit/` Books & Writing, `/diy/` DIY & Making
+  - **Other:** `/sci/` Science & Math, `/biz/` Work & Projects, `/trv/` Travel & Places, `/x/` Folklore & Mysteries
+- Verify once per major category. Pass one check inside `Interests` and you can post across `/g/`, `/fit/`, `/co/`, `/tv/`, `/o/`, and every `#tag` under them without verifying again. `#lobby` stays open to everyone.
+- Fast anti-spoof checks:
+  - A 1-second live camera nudge (`<-` or `->`) that auto-captures once movement matches, paired silently with phone motion sensors when available.
+  - Read-only `AniList` or `GitHub` verification using a short one-time `horsey-XXXX` bio code you can delete right after.
+  - Gallery photos and cropped screenshots stay `Provisional` so downloaded images cannot earn a `Verified` badge.
+- A separate `Newcomer` badge for people on day one, private proof logs that clear out after 7 days, and one-tap appeals if a check flags you by mistake.
+- Airy hatched ASCII icons on the rail and a smiling ASCII horse logo in the top left. Click `+` on the rail to preview how any new hobby turns into an ASCII icon.
 
 ## How trust badges work
 

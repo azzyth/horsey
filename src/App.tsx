@@ -55,7 +55,7 @@ const TIER_BADGE: Record<TrustTier, { label: string; className: string }> = {
   newcomer: { label: 'Newcomer', className: 'bg-[#B8A8F8]/18 text-[#B8A8F8] ring-1 ring-[#B8A8F8]/35' },
   provisional: { label: 'Provisional', className: 'bg-[#7CB4E8]/18 text-[#7CB4E8] ring-1 ring-[#7CB4E8]/35' },
   flagged: { label: 'Review', className: 'bg-[#F28B7D]/18 text-[#F28B7D] ring-1 ring-[#F28B7D]/35' },
-  lobby: { label: 'Lobby', className: 'bg-white/10 text-[#9AA6A0]' },
+  lobby: { label: 'Guest', className: 'bg-white/10 text-[#9AA6A0]' },
 };
 
 function formatMsgTime(iso: string): string {
@@ -69,8 +69,10 @@ function formatMsgTime(iso: string): string {
 
 export default function App() {
   const [servers, setServers] = useState<CommunityServer[]>([]);
-  const [activeServerId, setActiveServerId] = useState('manga');
-  const [activeChannelId, setActiveChannelId] = useState('lobby');
+  const [activeServerId, setActiveServerId] = useState('interests');
+  const [activeChannelId, setActiveChannelId] = useState('g');
+  const [activeTag, setActiveTag] = useState<string>('all');
+  const [postTag, setPostTag] = useState<string>('');
   const [publicMessages, setPublicMessages] = useState<ChatMessage[]>([]);
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([]);
   const [members, setMembers] = useState<MemberProfile[]>([]);
@@ -107,7 +109,6 @@ export default function App() {
     };
   }, []);
 
-  // Load public starter servers + welcome lobby preview (no login wall!)
   useEffect(() => {
     let active = true;
     fetch('/api/bootstrap')
@@ -118,7 +119,7 @@ export default function App() {
         setPublicMessages(data.lobbyMessages || []);
       })
       .catch(() => {
-        if (active) setSendError('Could not load starter communities — refresh to retry.');
+        if (active) setSendError('Could not load boards right now. Try refreshing the page.');
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -128,7 +129,6 @@ export default function App() {
     };
   }, []);
 
-  // Authenticated realtime listeners — attached ONLY when signed in
   useEffect(() => {
     let unsubMe: (() => void) | null = null;
     let unsubMsgs: (() => void) | null = null;
@@ -154,7 +154,6 @@ export default function App() {
         return;
       }
 
-      // Ensure PII-free public user profile exists
       const userRef = doc(db, 'users', currentUser.uid);
       try {
         const snap = await getDoc(userRef);
@@ -165,6 +164,7 @@ export default function App() {
             displayName: (currentUser.displayName || `rider-${currentUser.uid.slice(0, 6)}`).slice(0, 64),
             photoURL: (currentUser.photoURL || '').slice(0, 500),
             trustTier: 'lobby',
+            verifiedMajors: {},
             streakDays: 0,
             streakPct: 0,
             joinedAt: now,
@@ -240,19 +240,23 @@ export default function App() {
     [activeServer, activeChannelId]
   );
 
+  const channelTags = activeChannel?.tags || [];
+
   const visibleMessages = useMemo(() => {
     const source = user ? liveMessages : publicMessages;
     const q = searchText.trim().toLowerCase();
     return source.filter((m) => {
       if (m.serverId !== activeServerId) return false;
       if (m.channelId !== (activeChannel?.id || 'lobby')) return false;
+      if (activeTag !== 'all' && m.tag !== activeTag) return false;
       if (!q) return true;
       return (
         m.text.toLowerCase().includes(q) ||
-        m.authorName.toLowerCase().includes(q)
+        m.authorName.toLowerCase().includes(q) ||
+        (m.tag || '').toLowerCase().includes(q)
       );
     });
-  }, [user, liveMessages, publicMessages, activeServerId, activeChannel, searchText]);
+  }, [user, liveMessages, publicMessages, activeServerId, activeChannel, activeTag, searchText]);
 
   const handleSignIn = useCallback(async (): Promise<User | null> => {
     setAuthNotice(null);
@@ -270,9 +274,9 @@ export default function App() {
         code === 'auth/unauthorized-domain'
       ) {
         setShowBrowserLink(true);
-        setAuthNotice('Sign-in popup blocked in this frame. Open in a standalone browser tab to sign in.');
+        setAuthNotice('Sign-in popup was blocked in this frame. Open Horsey in a regular browser tab to sign in.');
       } else {
-        setAuthNotice(err instanceof Error ? err.message : 'Sign-in failed. Please retry.');
+        setAuthNotice(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
       }
       return null;
     }
@@ -302,6 +306,7 @@ export default function App() {
         body: JSON.stringify({
           serverId: activeServer.id,
           channelId: activeChannel.id,
+          tag: postTag || (activeTag !== 'all' ? activeTag : ''),
           text: clean,
         }),
       });
@@ -309,7 +314,7 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setComposer('');
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : 'Message could not be sent.');
+      setSendError(err instanceof Error ? err.message : 'Could not post right now.');
     } finally {
       setIsSending(false);
     }
@@ -402,22 +407,24 @@ export default function App() {
   const ringRadius = 42;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - Math.max(0, Math.min(100, streakPct)) / 100);
-  const myTier = profile?.trustTier || 'lobby';
-  const myBadge = TIER_BADGE[myTier];
+  const activeMajorTier: TrustTier =
+    (profile?.verifiedMajors && profile.verifiedMajors[activeServerId]) || 'lobby';
+  const isVerifiedInActiveMajor = ['newcomer', 'verified', 'core'].includes(activeMajorTier);
+  const myBadge = TIER_BADGE[activeMajorTier] || TIER_BADGE.lobby;
   const standaloneUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   const rosterFallback: { name: string; avatar: string; tier: TrustTier }[] = [
     { name: 'moss_spirit', avatar: '🌿', tier: 'core' },
-    { name: 'lucid_dreamer', avatar: '🌙', tier: 'verified' },
-    { name: 'sage_rider', avatar: '🐴', tier: 'core' },
-    { name: 'fable_fox', avatar: '🦊', tier: 'newcomer' },
+    { name: 'eval_hound', avatar: '🧪', tier: 'core' },
+    { name: 'packet_fox', avatar: '🦊', tier: 'verified' },
+    { name: 'fable_fox', avatar: '🌙', tier: 'newcomer' },
   ];
 
   return (
     <div className="relative min-h-screen pb-20 text-[var(--color-cream)] lg:pb-4">
       <MeadowAsciiBackdrop />
 
-      {/* Top Glass Header Bar */}
+      {/* Top Glass Header */}
       <header className="relative z-20 mx-auto max-w-[1480px] px-3 pt-3 sm:px-5 sm:pt-4">
         <div className="horsey-glass flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
           <HorseyLogo />
@@ -428,7 +435,7 @@ export default function App() {
               type="search"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search messages or members…"
+              placeholder="Filter posts, people, or #tags..."
               className="w-full bg-transparent text-xs text-[var(--color-cream)] placeholder:text-[var(--color-sage-dim)] focus:outline-none"
             />
           </div>
@@ -449,9 +456,9 @@ export default function App() {
             )}
 
             {activeServer && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 font-pixel text-[11px] text-[var(--color-sage-muted)] xl:inline-flex">
+              <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-[var(--color-sage-muted)] xl:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-verified)]" />
-                {activeServer.memberCount} MEMBERS
+                {activeServer.memberCount} here
               </span>
             )}
 
@@ -491,7 +498,7 @@ export default function App() {
             role="alert"
             className="horsey-glass mt-2 flex flex-wrap items-center justify-between gap-2 border-[var(--color-core)]/40 px-4 py-2 text-xs text-[var(--color-cream)]"
           >
-            <span>{authNotice || 'Open Horsey in a standalone browser tab to complete Google Sign-In.'}</span>
+            <span>{authNotice || 'Open Horsey in a regular browser tab to sign in with Google.'}</span>
             <a
               href={standaloneUrl}
               target="_blank"
@@ -507,43 +514,57 @@ export default function App() {
 
       {/* Main 4-Pane Floating Glass Workspace */}
       <main className="relative z-10 mx-auto max-w-[1480px] px-3 pt-3 sm:px-5 sm:pt-4">
-        <div className="grid gap-3 lg:h-[calc(100vh-110px)] lg:grid-cols-[72px_236px_minmax(0,1fr)_280px]">
-          {/* 1) Left Server Rail — ASCII-Art Emoji Sprites */}
+        <div className="grid gap-3 lg:h-[calc(100vh-118px)] lg:grid-cols-[84px_248px_minmax(0,1fr)_284px]">
+          {/* 1) Left Rail — 5 Family-Friendly Major Categories (Airy Hatched ASCII Sprites) */}
           <aside
-            aria-label="Communities"
-            className={`horsey-glass flex-col items-center gap-2 overflow-y-auto px-1.5 py-3 ${
+            aria-label="Major categories"
+            className={`horsey-glass flex-col items-center gap-2.5 overflow-y-auto px-1.5 py-3 ${
               mobilePanel === 'servers' ? 'flex' : 'hidden lg:flex'
             }`}
           >
             {servers.map((srv) => {
               const active = srv.id === activeServerId;
+              const verifiedHere = Boolean(
+                profile?.verifiedMajors &&
+                  ['newcomer', 'verified', 'core'].includes(profile.verifiedMajors[srv.id])
+              );
               return (
                 <button
                   key={srv.id}
                   type="button"
                   onClick={() => {
                     setActiveServerId(srv.id);
-                    setActiveChannelId(srv.channels[0]?.id || 'lobby');
+                    const defaultBoard = srv.channels[1]?.id || srv.channels[0]?.id || 'lobby';
+                    setActiveChannelId(defaultBoard);
+                    setActiveTag('all');
+                    setPostTag('');
+                    setSendError(null);
                     setMobilePanel('chat');
                   }}
                   title={srv.name}
-                  className={`horsey-ease group relative flex flex-col items-center gap-1 rounded-2xl p-1.5 transition active:scale-[0.95] ${
+                  className={`horsey-ease group relative flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 transition active:scale-[0.95] ${
                     active
-                      ? 'bg-white/10 ring-1 ring-[var(--color-verified)]/45 shadow-[0_0_18px_rgba(106,217,197,0.16)]'
+                      ? 'bg-white/10 ring-1 ring-[var(--color-verified)]/45 shadow-[0_0_18px_rgba(106,217,197,0.14)]'
                       : 'hover:bg-white/[0.06]'
                   }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-2.5 -left-1.5 h-6 w-1 rounded-r-full bg-[var(--color-verified)]"
+                      className="absolute top-3 -left-1.5 h-7 w-1 rounded-r-full bg-[var(--color-verified)]"
+                    />
+                  )}
+                  {verifiedHere && (
+                    <span
+                      title={`Verified in ${srv.name}`}
+                      className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--color-verified)]"
                     />
                   )}
                   <AsciiEmojiSprite
                     iconKey={srv.iconKey}
                     emoji={srv.emoji}
                     accentHex={srv.accentHex}
-                    size={38}
+                    size={44}
                     density="fine"
                     label={srv.name}
                   />
@@ -557,18 +578,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowNichePreview(true)}
-              title="Preview custom niche ASCII-art emoji (0.20v)"
-              aria-label="Preview custom niche ASCII-art emoji"
+              title="Preview custom board ASCII icon"
+              aria-label="Preview custom board ASCII icon"
               className="mt-1 flex h-11 w-11 items-center justify-center rounded-2xl border border-dashed border-white/20 text-[var(--color-sage-muted)] transition hover:border-[var(--color-verified)]/60 hover:text-[var(--color-verified)]"
             >
               <Plus className="h-4 w-4" />
             </button>
           </aside>
 
-          {/* 2) Channel Column */}
+          {/* 2) Boards Column (/code/ sub-divisions inside the active Major Category) */}
           <aside
-            aria-label="Channels"
-            className={`horsey-glass flex-col justify-between overflow-hidden p-3.5 ${
+            aria-label="Boards"
+            className={`horsey-glass flex-col justify-between overflow-y-auto p-3.5 ${
               mobilePanel === 'servers' ? 'flex' : 'hidden lg:flex'
             }`}
           >
@@ -576,20 +597,23 @@ export default function App() {
               <div className="border-b border-white/10 pb-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="truncate text-sm font-semibold text-[var(--color-cream)]">
-                    {activeServer?.name || 'horsey meadow'}
+                    {activeServer?.name || 'Interests'}
                   </h2>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-pixel text-[10px] uppercase text-[var(--color-sage-muted)]">
-                    {activeServer?.side || 'hub'}
+                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-pixel text-[10px] text-[var(--color-verified)]">
+                    SFW
                   </span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--color-sage-muted)]">
-                  {activeServer?.description || 'Pick a community to explore.'}
+                  {activeServer?.description || 'Pick a category to browse boards.'}
                 </p>
               </div>
 
               <div className="mt-3">
-                <div className="mb-2 px-2 font-pixel text-[10px] uppercase tracking-wider text-[var(--color-sage-dim)]">
-                  Channels
+                <div className="mb-2 flex items-center justify-between px-2 text-[11px] text-[var(--color-sage-dim)]">
+                  <span>Boards</span>
+                  <span className="font-pixel text-[10px]">
+                    {isVerifiedInActiveMajor ? 'unlocked' : '1 check unlocks all'}
+                  </span>
                 </div>
                 <nav className="space-y-1">
                   {(activeServer?.channels || []).map((ch) => {
@@ -600,20 +624,28 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setActiveChannelId(ch.id);
+                          setActiveTag('all');
+                          setPostTag('');
+                          setSendError(null);
                           setMobilePanel('chat');
                         }}
-                        className={`horsey-ease flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        className={`horsey-ease flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
                           active
                             ? 'bg-white/10 font-medium text-[var(--color-cream)]'
                             : 'text-[var(--color-sage-muted)] hover:bg-white/[0.05] hover:text-[var(--color-cream)]'
                         }`}
                       >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="font-pixel text-[11px] text-[var(--color-verified)]">
+                            {ch.code}
+                          </span>
+                          <span className="truncate">{ch.name}</span>
+                        </span>
                         {ch.verifiedOnly ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--color-verified)]" />
+                          <Check className="h-3 w-3 shrink-0 text-[var(--color-sage-dim)]" />
                         ) : (
-                          <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--color-sage-dim)]" />
+                          <Hash className="h-3 w-3 shrink-0 text-[var(--color-sage-dim)]" />
                         )}
-                        <span className="truncate">{ch.name}</span>
                       </button>
                     );
                   })}
@@ -621,46 +653,76 @@ export default function App() {
               </div>
             </div>
 
-            <div className="horsey-inset mt-4 p-2.5 text-[11px] text-[var(--color-sage-muted)]">
-              <div className="flex items-center gap-1.5 text-[var(--color-cream)]">
+            <div className="horsey-inset mt-4 p-3 text-xs text-[var(--color-sage-muted)]">
+              <div className="flex items-center gap-1.5 font-medium text-[var(--color-cream)]">
                 <Shield className="h-3.5 w-3.5 text-[var(--color-verified)]" />
-                <span className="font-medium">Beginner-safe</span>
+                <span>Verify once per category</span>
               </div>
-              <p className="mt-1 leading-relaxed">
-                Quiet lurking never lowers your score. Day-1 fans earn <span className="text-[var(--color-newcomer)]">Newcomer</span>.
+              <p className="mt-1 text-[11px] leading-relaxed">
+                Pass one check in {activeServer?.name || 'this category'} and every board and sub-tag under it opens up. Newcomers are always welcome.
               </p>
             </div>
           </aside>
 
-          {/* 3) Center Chat Stream */}
+          {/* 3) Center Board Stream + Sub-Niche Tag Filter */}
           <section
-            aria-label="Channel messages"
+            aria-label="Board messages"
             className={`horsey-glass flex min-h-[58vh] flex-col overflow-hidden lg:min-h-0 ${
               mobilePanel === 'chat' ? 'flex' : 'hidden lg:flex'
             }`}
           >
-            {/* Channel Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-cream)]">
-                  {activeChannel?.verifiedOnly ? (
-                    <Check className="h-4 w-4 text-[var(--color-verified)]" />
-                  ) : (
-                    <Hash className="h-4 w-4 text-[var(--color-sage-muted)]" />
-                  )}
-                  <span className="truncate">{activeChannel?.name || 'lobby'}</span>
+            {/* Board Header & Sub-Niche Tags */}
+            <div className="border-b border-white/10 px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-cream)]">
+                    <span className="font-pixel text-xs text-[var(--color-verified)]">
+                      {activeChannel?.code || '#lobby'}
+                    </span>
+                    <span className="truncate">{activeChannel?.name || 'Lobby'}</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-[var(--color-sage-muted)]">
+                    {activeChannel?.topic || 'Friendly, family-safe board.'}
+                  </p>
                 </div>
-                <p className="truncate text-xs text-[var(--color-sage-muted)]">
-                  {activeChannel?.topic || 'A calm twilight space for genuine enthusiasts.'}
-                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenProof}
+                  className="shrink-0 rounded-full bg-[var(--color-verified)]/15 px-3 py-1 text-[11px] font-medium text-[var(--color-verified)] ring-1 ring-[var(--color-verified)]/30 transition hover:bg-[var(--color-verified)]/25 lg:hidden"
+                >
+                  Verify
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleOpenProof}
-                className="shrink-0 rounded-full bg-[var(--color-verified)]/15 px-3 py-1 text-[11px] font-medium text-[var(--color-verified)] ring-1 ring-[var(--color-verified)]/30 transition hover:bg-[var(--color-verified)]/25 lg:hidden"
-              >
-                Prove
-              </button>
+
+              {channelTags.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTag('all')}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] transition ${
+                      activeTag === 'all'
+                        ? 'bg-[var(--color-verified)]/20 font-medium text-[var(--color-verified)] ring-1 ring-[var(--color-verified)]/35'
+                        : 'bg-white/[0.04] text-[var(--color-sage-muted)] hover:text-[var(--color-cream)]'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {channelTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setActiveTag(activeTag === tag ? 'all' : tag)}
+                      className={`rounded-full px-2.5 py-0.5 font-pixel text-[11px] transition ${
+                        activeTag === tag
+                          ? 'bg-[var(--color-verified)]/20 text-[var(--color-verified)] ring-1 ring-[var(--color-verified)]/35'
+                          : 'bg-white/[0.04] text-[var(--color-sage-muted)] hover:text-[var(--color-cream)]'
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Messages */}
@@ -676,16 +738,17 @@ export default function App() {
                   <AsciiEmojiSprite
                     iconKey="horse"
                     accentHex="#6AD9C5"
-                    size={54}
-                    label="Smiling Horsey"
+                    size={58}
+                    label="Smiling horsey"
                   />
                   <p className="mt-3 text-sm font-medium text-[var(--color-cream)]">
-                    Quiet meadow in #{activeChannel?.name || 'lobby'}
+                    Nothing posted in {activeChannel?.code || '#lobby'}
+                    {activeTag !== 'all' ? ` #${activeTag}` : ''} yet
                   </p>
                   <p className="mt-1 max-w-xs text-xs text-[var(--color-sage-muted)]">
-                    {activeChannel?.verifiedOnly
-                      ? 'Verify with a quick live check or linked profile to start the verified thread.'
-                      : 'Say hi and share what you are reading, building, or training today.'}
+                    {activeChannel?.verifiedOnly && !isVerifiedInActiveMajor
+                      ? `Run one quick check in ${activeServer?.name} to start a thread here.`
+                      : 'Start the first thread and share what you are working on.'}
                   </p>
                 </div>
               ) : (
@@ -699,7 +762,7 @@ export default function App() {
                     >
                       <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-[#1a2420] text-base">
                         {isUrlAvatar ? (
-                          <img src={msg.authorAvatar} alt="" className="h-full w-full object-cover" />
+                          <img src={msg.authorAvatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                         ) : (
                           <span aria-hidden="true">{msg.authorAvatar || '🐴'}</span>
                         )}
@@ -712,11 +775,16 @@ export default function App() {
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${badge.className}`}>
                             {badge.label}
                           </span>
+                          {msg.tag && (
+                            <span className="rounded-full bg-white/[0.05] px-2 py-0.5 font-pixel text-[10px] text-[var(--color-sage-muted)]">
+                              #{msg.tag}
+                            </span>
+                          )}
                           <span className="font-pixel text-[10px] text-[var(--color-sage-dim)]">
                             {formatMsgTime(msg.createdAt)}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--color-cream)]/88">
+                        <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--color-cream)]/90">
                           {msg.text}
                         </p>
                       </div>
@@ -737,12 +805,27 @@ export default function App() {
                 </div>
               )}
               <form onSubmit={handleSendMessage} className="flex items-center gap-2 rounded-2xl border border-white/10 bg-black/30 px-3 py-2">
+                {channelTags.length > 0 && (
+                  <select
+                    aria-label="Pick a topic tag"
+                    value={postTag || (activeTag !== 'all' ? activeTag : '')}
+                    onChange={(e) => setPostTag(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-[#141a18] px-2 py-1 font-pixel text-[11px] text-[var(--color-sage-muted)] focus:outline-none"
+                  >
+                    <option value="">#tag</option>
+                    {channelTags.map((t) => (
+                      <option key={t} value={t}>
+                        #{t}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   type="text"
                   value={composer}
                   onChange={(e) => setComposer(e.target.value)}
                   maxLength={1000}
-                  placeholder={`Message #${activeChannel?.name || 'lobby'}…`}
+                  placeholder={`Post in ${activeChannel?.code || '#lobby'}...`}
                   className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-cream)] placeholder:text-[var(--color-sage-dim)] focus:outline-none"
                 />
                 <button
@@ -757,19 +840,21 @@ export default function App() {
             </div>
           </section>
 
-          {/* 4) Right Proof Streak & Members Panel */}
+          {/* 4) Right Verification & Members Panel */}
           <aside
-            aria-label="Proof streak and members"
+            aria-label="Category verification and members"
             className={`horsey-glass flex-col gap-4 overflow-y-auto p-4 ${
               mobilePanel === 'proof' ? 'flex' : 'hidden lg:flex'
             }`}
           >
             <div className="flex flex-col items-center text-center">
-              <div className="w-full text-left text-sm font-semibold text-[var(--color-cream)]">
-                Proof Streak
+              <div className="flex w-full items-center justify-between text-sm font-semibold text-[var(--color-cream)]">
+                <span>{activeServer?.name || 'Interests'}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${myBadge.className}`}>
+                  {myBadge.label}
+                </span>
               </div>
 
-              {/* Minimal Glowing SVG Progress Ring */}
               <div className="relative my-3 flex h-28 w-28 items-center justify-center">
                 <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
                   <defs>
@@ -804,7 +889,7 @@ export default function App() {
                     {streakPct}%
                   </span>
                   <span className="font-pixel text-[10px] text-[var(--color-sage-muted)]">
-                    {streakDays}D STREAK
+                    {streakDays}d streak
                   </span>
                 </div>
               </div>
@@ -815,19 +900,22 @@ export default function App() {
                 className="horsey-ease inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-verified)] px-4 py-2.5 text-xs font-semibold text-[#0F1513] shadow-[0_6px_24px_rgba(106,217,197,0.22)] transition hover:brightness-105 active:scale-[0.97]"
               >
                 <Camera className="h-3.5 w-3.5" />
-                <span>Prove You&apos;re Real</span>
+                <span>
+                  {isVerifiedInActiveMajor
+                    ? `Check in (${activeServer?.shortName})`
+                    : `Verify for ${activeServer?.shortName || 'board'}`}
+                </span>
               </button>
 
-              <p className="mt-2 font-pixel text-[10px] text-[var(--color-sage-dim)]">
-                Private · Auto-purges in 7d
+              <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-sage-dim)]">
+                One check unlocks every board in {activeServer?.name || 'this category'}. Raw frames are never posted.
               </p>
             </div>
 
-            {/* Recent Private Proof Log */}
             {myProofs.length > 0 && (
               <div className="border-t border-white/10 pt-3">
-                <div className="mb-2 font-pixel text-[10px] uppercase text-[var(--color-sage-dim)]">
-                  Your Recent Checks ({myProofs.length})
+                <div className="mb-2 text-xs font-medium text-[var(--color-sage-muted)]">
+                  Your recent checks ({myProofs.length})
                 </div>
                 <ul className="space-y-1.5">
                   {myProofs.slice(0, 3).map((p) => {
@@ -838,7 +926,7 @@ export default function App() {
                           {badge.label}
                         </span>
                         <span className="font-pixel text-[10px] text-[var(--color-sage-muted)]">
-                          {p.mode.replace('_', ' ')} · {p.confidence}%
+                          {p.serverId} · {p.confidence}%
                         </span>
                       </li>
                     );
@@ -847,12 +935,11 @@ export default function App() {
               </div>
             )}
 
-            {/* Active Members */}
             <div className="border-t border-white/10 pt-3">
               <div className="mb-2 flex items-center justify-between text-xs font-medium text-[var(--color-cream)]">
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-[var(--color-sage-muted)]" />
-                  Active Members
+                  People here
                 </span>
                 <span className="font-pixel text-[10px] text-[var(--color-sage-dim)]">
                   {members.length || rosterFallback.length}
@@ -863,7 +950,7 @@ export default function App() {
                   ? members.slice(0, 6).map((m) => ({
                       name: m.displayName,
                       avatar: m.photoURL || '🐴',
-                      tier: m.trustTier,
+                      tier: (m.verifiedMajors && m.verifiedMajors[activeServerId]) || m.trustTier,
                     }))
                   : rosterFallback
                 ).map((m, i) => {
@@ -874,7 +961,7 @@ export default function App() {
                       <div className="flex min-w-0 items-center gap-2">
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-[#1a2420] text-xs">
                           {isUrl ? (
-                            <img src={m.avatar} alt="" className="h-full w-full object-cover" />
+                            <img src={m.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                           ) : (
                             <span>{m.avatar}</span>
                           )}
@@ -901,9 +988,9 @@ export default function App() {
         <div className="grid grid-cols-3 gap-1">
           {(
             [
-              { id: 'servers', label: 'Servers', icon: Users },
+              { id: 'servers', label: 'Boards', icon: Users },
               { id: 'chat', label: 'Chat', icon: MessageSquare },
-              { id: 'proof', label: 'Proof', icon: Shield },
+              { id: 'proof', label: 'Verify', icon: Shield },
             ] as const
           ).map((item) => {
             const Icon = item.icon;

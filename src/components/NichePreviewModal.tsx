@@ -58,10 +58,10 @@ export function NichePreviewModal({ onClose }: NichePreviewModalProps) {
           <div>
             <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--color-cream)]">
               <Sparkles className="h-4 w-4 text-[var(--color-core)]" />
-              <span>Auto ASCII-Art Emoji Preview</span>
+              <span>Board icon preview</span>
             </div>
             <p className="mt-1 text-xs text-[var(--color-sage-muted)]">
-              Custom servers unlock in <span className="font-pixel">0.20v</span> — preview how Horsey auto-converts any niche into a rail sprite.
+              Type any hobby name to see how Horsey turns its emoji into an airy ASCII icon.
             </p>
           </div>
           <button
@@ -74,25 +74,24 @@ export function NichePreviewModal({ onClose }: NichePreviewModalProps) {
           </button>
         </div>
 
-        {/* Live Conversion Showcase */}
         <div className="horsey-inset mt-4 flex items-center justify-center gap-4 p-5">
           <div className="text-center">
             <div className="text-3xl" aria-label="Source emoji">{recipe.emoji}</div>
-            <div className="mt-1 font-pixel text-[11px] text-[var(--color-sage-dim)]">EMOJI</div>
+            <div className="mt-1 font-pixel text-[11px] text-[var(--color-sage-dim)]">emoji</div>
           </div>
-          <span className="font-pixel text-sm text-[var(--color-sage-muted)]">──►</span>
+          <span className="font-pixel text-sm text-[var(--color-sage-muted)]">-&gt;</span>
           <div className="text-center">
-            <div className="rounded-2xl border border-white/10 bg-[#18211d]/90 p-2 shadow-[0_0_24px_rgba(234,182,104,0.1)]">
+            <div className="rounded-2xl border border-white/10 bg-[#141b18]/90 p-2">
               <AsciiEmojiSprite
                 iconKey={recipe.iconKey}
                 emoji={recipe.emoji}
                 accentHex={recipe.accentHex}
-                size={56}
+                size={60}
                 density={density}
-                label={`ASCII-art sprite for ${recipe.name}`}
+                label={`ASCII icon for ${recipe.name}`}
               />
             </div>
-            <div className="mt-1 font-pixel text-[11px] text-[var(--color-verified)]">ASCII ART</div>
+            <div className="mt-1 font-pixel text-[11px] text-[var(--color-verified)]">ascii art</div>
           </div>
         </div>
 
