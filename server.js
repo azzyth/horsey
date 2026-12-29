@@ -142,7 +142,7 @@ async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'horsey', version: '0.31v', database: firebaseConfig.firestoreDatabaseId });
+  res.json({ ok: true, app: 'horsey', version: '0.32v', database: firebaseConfig.firestoreDatabaseId });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -162,7 +162,7 @@ app.get('/api/bootstrap', async (_req, res) => {
       .filter((m) => validIds.has(m.serverId))
       .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
 
-    res.json({ ok: true, version: '0.31v', servers, lobbyMessages });
+    res.json({ ok: true, version: '0.32v', servers, lobbyMessages });
   } catch (err) {
     console.error('bootstrap failed:', err);
     res.status(500).json({ error: 'Could not load boards right now.' });
@@ -586,5 +586,5 @@ app.get('/{*splat}', (_req, res) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(port, host, () => {
-  console.log(`Horsey 0.31v running at http://localhost:${port}`);
+  console.log(`Horsey 0.32v running at http://localhost:${port}`);
 });

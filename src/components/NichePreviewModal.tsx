@@ -61,7 +61,7 @@ export function NichePreviewModal({ onClose }: NichePreviewModalProps) {
               <span>Board icon preview</span>
             </div>
             <p className="mt-1 text-xs text-[var(--color-sage-muted)]">
-              Type any hobby name to see how Horsey turns its emoji into an airy ASCII icon.
+              Type any hobby name to see how Horsey turns its emoji into an 8-bit pixel icon.
             </p>
           </div>
           <button
@@ -86,12 +86,12 @@ export function NichePreviewModal({ onClose }: NichePreviewModalProps) {
                 iconKey={recipe.iconKey}
                 emoji={recipe.emoji}
                 accentHex={recipe.accentHex}
-                size={60}
+                size={56}
                 density={density}
-                label={`ASCII icon for ${recipe.name}`}
+                label={`8-bit icon for ${recipe.name}`}
               />
             </div>
-            <div className="mt-1 font-pixel text-[11px] text-[var(--color-verified)]">ascii art</div>
+            <div className="mt-1 font-pixel text-[11px] text-[var(--color-verified)]">8-bit</div>
           </div>
         </div>
 

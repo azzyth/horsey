@@ -12,12 +12,11 @@ interface HorseyLogoProps {
 export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoProps) {
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      <div className="relative flex items-center justify-center rounded-xl border border-white/12 bg-[#131a17]/90 px-1.5 py-1">
+      <div className="relative flex items-center justify-center rounded-xl border border-white/12 bg-[#131a17]/90 p-1">
         <AsciiEmojiSprite
           iconKey="horse"
-          accentHex="#6AD9C5"
-          size={compact ? 36 : 44}
-          label="Horsey ASCII mascot"
+          size={compact ? 32 : 40}
+          label="Horsey 8-bit mascot"
         />
         <span
           className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#131a17] bg-[#6AD9C5]"
@@ -31,7 +30,7 @@ export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoPr
           </span>
           {showVersion && (
             <span className="mt-1 font-pixel text-[11px] text-[var(--color-sage-muted)]">
-              0.31v
+              0.32v
             </span>
           )}
         </div>

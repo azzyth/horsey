@@ -1,4 +1,4 @@
-# horsey (`0.31v`)
+# horsey (`0.32v`)
 
 ```text
            ,--,
@@ -30,7 +30,7 @@ Live app: https://horsey-diqtqaiaeq-de.a.run.app
 
 Horsey is a family-friendly community board app for PC and Android. Most hobby servers make it hard to tell who actually spends time in the topic and who is just reposting someone else's photos. Horsey fixes that without getting in your way: you verify once per major category, and every sub-board under it opens up.
 
-This is version `0.31v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
+This is version `0.32v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
 
 ## What's inside right now
 
@@ -46,7 +46,7 @@ This is version `0.31v`. Open it in Chrome, Edge, or Brave and click **Install a
   - Read-only `AniList` or `GitHub` verification using a short one-time `horsey-XXXX` bio code you can delete right after.
   - Gallery photos and cropped screenshots stay `Provisional` so downloaded images cannot earn a `Verified` badge.
 - A separate `Newcomer` badge for people on day one, private proof logs that clear out after 7 days, and one-tap appeals if a check flags you by mistake.
-- Airy hatched ASCII icons on the rail and a smiling ASCII horse logo in the top left. Click `+` on the rail to preview how any new hobby turns into an ASCII icon.
+- Crisp 8-bit pixel emoji icons on the rail and a smiling 8-bit horse logo in the top left. Click `+` on the rail to preview how any hobby turns into an 8-bit icon.
 
 ## How trust badges work
 
