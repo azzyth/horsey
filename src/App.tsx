@@ -514,11 +514,11 @@ export default function App() {
 
       {/* Main 4-Pane Floating Glass Workspace */}
       <main className="relative z-10 mx-auto max-w-[1480px] px-3 pt-3 sm:px-5 sm:pt-4">
-        <div className="grid gap-3 lg:h-[calc(100vh-118px)] lg:grid-cols-[84px_248px_minmax(0,1fr)_284px]">
-          {/* 1) Left Rail — 5 Family-Friendly Major Categories (Airy Hatched ASCII Sprites) */}
+        <div className="grid gap-3 lg:h-[calc(100vh-118px)] lg:grid-cols-[90px_252px_minmax(0,1fr)_284px]">
+          {/* 1) Left Rail — 5 Major Categories (Strict-Grid Crisp ASCII Icons) */}
           <aside
             aria-label="Major categories"
-            className={`horsey-glass flex-col items-center gap-2.5 overflow-y-auto px-1.5 py-3 ${
+            className={`horsey-glass flex-col items-center gap-2 overflow-y-auto px-2 py-3 ${
               mobilePanel === 'servers' ? 'flex' : 'hidden lg:flex'
             }`}
           >
@@ -542,16 +542,16 @@ export default function App() {
                     setMobilePanel('chat');
                   }}
                   title={srv.name}
-                  className={`horsey-ease group relative flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 transition active:scale-[0.95] ${
+                  className={`horsey-ease group relative flex w-full flex-col items-center gap-1 rounded-2xl border px-1.5 py-2 transition active:scale-[0.96] ${
                     active
-                      ? 'bg-white/10 ring-1 ring-[var(--color-verified)]/45 shadow-[0_0_18px_rgba(106,217,197,0.14)]'
-                      : 'hover:bg-white/[0.06]'
+                      ? 'border-[var(--color-verified)]/45 bg-white/[0.09] shadow-[0_0_16px_rgba(106,217,197,0.16)]'
+                      : 'border-transparent bg-transparent hover:border-white/10 hover:bg-white/[0.04]'
                   }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-3 -left-1.5 h-7 w-1 rounded-r-full bg-[var(--color-verified)]"
+                      className="absolute top-3 -left-2 h-7 w-1 rounded-r-full bg-[var(--color-verified)]"
                     />
                   )}
                   {verifiedHere && (
@@ -564,11 +564,17 @@ export default function App() {
                     iconKey={srv.iconKey}
                     emoji={srv.emoji}
                     accentHex={srv.accentHex}
-                    size={44}
+                    size={48}
                     density="fine"
                     label={srv.name}
                   />
-                  <span className="font-pixel text-[10px] text-[var(--color-sage-muted)] group-hover:text-[var(--color-cream)]">
+                  <span
+                    className={`font-pixel text-[10px] ${
+                      active
+                        ? 'text-[var(--color-cream)]'
+                        : 'text-[var(--color-sage-muted)] group-hover:text-[var(--color-cream)]'
+                    }`}
+                  >
                     {srv.shortName}
                   </span>
                 </button>
@@ -595,14 +601,9 @@ export default function App() {
           >
             <div>
               <div className="border-b border-white/10 pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="truncate text-sm font-semibold text-[var(--color-cream)]">
-                    {activeServer?.name || 'Interests'}
-                  </h2>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-pixel text-[10px] text-[var(--color-verified)]">
-                    SFW
-                  </span>
-                </div>
+                <h2 className="truncate text-sm font-semibold text-[var(--color-cream)]">
+                  {activeServer?.name || 'Interests'}
+                </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--color-sage-muted)]">
                   {activeServer?.description || 'Pick a category to browse boards.'}
                 </p>
@@ -629,22 +630,28 @@ export default function App() {
                           setSendError(null);
                           setMobilePanel('chat');
                         }}
-                        className={`horsey-ease flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        className={`horsey-ease flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-white/10 font-medium text-[var(--color-cream)]'
-                            : 'text-[var(--color-sage-muted)] hover:bg-white/[0.05] hover:text-[var(--color-cream)]'
+                            ? 'border-[var(--color-verified)]/45 bg-white/[0.09] font-medium text-[var(--color-cream)]'
+                            : 'border-transparent text-[var(--color-sage-muted)] hover:bg-white/[0.05] hover:text-[var(--color-cream)]'
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="font-pixel text-[11px] text-[var(--color-verified)]">
+                          <span className="w-11 shrink-0 font-pixel text-[11px] text-[var(--color-verified)]">
                             {ch.code}
                           </span>
                           <span className="truncate">{ch.name}</span>
                         </span>
                         {ch.verifiedOnly ? (
-                          <Check className="h-3 w-3 shrink-0 text-[var(--color-sage-dim)]" />
+                          <Check
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isVerifiedInActiveMajor
+                                ? 'text-[var(--color-verified)]'
+                                : 'text-[var(--color-sage-dim)]'
+                            }`}
+                          />
                         ) : (
-                          <Hash className="h-3 w-3 shrink-0 text-[var(--color-sage-dim)]" />
+                          <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--color-sage-dim)]" />
                         )}
                       </button>
                     );

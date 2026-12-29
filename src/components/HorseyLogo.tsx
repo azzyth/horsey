@@ -6,34 +6,32 @@ interface HorseyLogoProps {
 }
 
 /**
- * Top-left Horsey mark: airy hatched smiling horse head paired with lowercase "horsey" and 0.30v.
+ * Top-left Horsey mark: crisp grid-aligned horse head ASCII outline
+ * with subtle cyan status dot and lowercase "horsey 0.31v".
  */
 export function HorseyLogo({ compact = false, showVersion = true }: HorseyLogoProps) {
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      <div className="animate-horsey-glow relative flex items-center justify-center rounded-xl border border-white/10 bg-[#141b18]/75 p-1">
+      <div className="relative flex items-center justify-center rounded-xl border border-white/12 bg-[#131a17]/90 px-1.5 py-1">
         <AsciiEmojiSprite
           iconKey="horse"
           accentHex="#6AD9C5"
-          size={compact ? 34 : 44}
-          density="fine"
-          label="Smiling horsey ASCII mascot"
+          size={compact ? 36 : 44}
+          label="Horsey ASCII mascot"
+        />
+        <span
+          className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#131a17] bg-[#6AD9C5]"
+          aria-hidden="true"
         />
       </div>
       {!compact && (
         <div className="flex flex-col leading-none">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[19px] font-semibold tracking-tight text-[var(--color-cream)]">
-              horsey
-            </span>
-            <span
-              className="h-2 w-2 rounded-full bg-[var(--color-verified)] shadow-[0_0_8px_#6AD9C5]"
-              aria-hidden="true"
-            />
-          </div>
+          <span className="text-[19px] font-semibold tracking-tight text-[var(--color-cream)]">
+            horsey
+          </span>
           {showVersion && (
             <span className="mt-1 font-pixel text-[11px] text-[var(--color-sage-muted)]">
-              0.30v
+              0.31v
             </span>
           )}
         </div>

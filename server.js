@@ -26,8 +26,8 @@ app.use(express.json({ limit: '1mb' }));
 let seedDone = false;
 async function ensureSeeded() {
   if (seedDone) return;
-  const check = await db.collection('servers').doc('interests').get();
-  if (!check.exists) {
+  const jpSnap = await db.collection('servers').doc('jp').get();
+  if (!jpSnap.exists || jpSnap.data()?.shortName !== 'Otaku') {
     const batch = db.batch();
     for (const oldId of LEGACY_STARTER_IDS) {
       batch.delete(db.collection('servers').doc(oldId));
@@ -38,8 +38,10 @@ async function ensureSeeded() {
         createdAt: new Date().toISOString(),
       });
     }
-    for (const m of SEED_MESSAGES) {
-      batch.set(db.collection('messages').doc(m.id), m);
+    if (!jpSnap.exists) {
+      for (const m of SEED_MESSAGES) {
+        batch.set(db.collection('messages').doc(m.id), m);
+      }
     }
     await batch.commit();
   }
@@ -73,7 +75,7 @@ async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
       const res = await fetch(`https://api.github.com/users/${encodeURIComponent(safeHandle)}`, {
-        headers: { 'User-Agent': 'horsey-app/0.30', Accept: 'application/vnd.github+json' },
+        headers: { 'User-Agent': 'horsey-app/0.31', Accept: 'application/vnd.github+json' },
         signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(`GitHub user "${safeHandle}" was not found.`);
@@ -140,7 +142,7 @@ async function fetchPublicDigitalTelemetry(provider, handle, expectedBioCode = '
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'horsey', version: '0.30v', database: firebaseConfig.firestoreDatabaseId });
+  res.json({ ok: true, app: 'horsey', version: '0.31v', database: firebaseConfig.firestoreDatabaseId });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -160,7 +162,7 @@ app.get('/api/bootstrap', async (_req, res) => {
       .filter((m) => validIds.has(m.serverId))
       .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
 
-    res.json({ ok: true, version: '0.30v', servers, lobbyMessages });
+    res.json({ ok: true, version: '0.31v', servers, lobbyMessages });
   } catch (err) {
     console.error('bootstrap failed:', err);
     res.status(500).json({ error: 'Could not load boards right now.' });
@@ -584,5 +586,5 @@ app.get('/{*splat}', (_req, res) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(port, host, () => {
-  console.log(`Horsey 0.30v running at http://localhost:${port}`);
+  console.log(`Horsey 0.31v running at http://localhost:${port}`);
 });

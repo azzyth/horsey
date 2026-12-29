@@ -1,4 +1,4 @@
-# horsey (`0.30v`)
+# horsey (`0.31v`)
 
 ```text
            ,--,
@@ -30,12 +30,12 @@ Live app: https://horsey-diqtqaiaeq-de.a.run.app
 
 Horsey is a family-friendly community board app for PC and Android. Most hobby servers make it hard to tell who actually spends time in the topic and who is just reposting someone else's photos. Horsey fixes that without getting in your way: you verify once per major category, and every sub-board under it opens up.
 
-This is version `0.30v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
+This is version `0.31v`. Open it in Chrome, Edge, or Brave and click **Install app** to run it in its own desktop or Android window.
 
 ## What's inside right now
 
 - Five family-friendly major categories arranged like classic `/code/` boards:
-  - **Japanese Culture:** `/a/` Anime & Manga, `/c/` Cosplay & Crafts, `/jp/` Language & Life
+  - **Otaku Culture:** `/a/` Anime & Manga, `/c/` Cosplay & Crafts, `/jp/` Language & Life
   - **Video Games:** `/v/` General Gaming, `/vg/` Strategy & Co-op, `/vr/` Retro & Handhelds
   - **Interests:** `/g/` Technology (`#ml-ai`, `#cybersec`, `#linux`, `#hardware`, `#webdev`), `/fit/` Fitness & Outdoors, `/co/` Comics, `/tv/` Film & Shows, `/o/` Autos & Bikes
   - **Creative:** `/ic/` Drawing & Art, `/p/` Photography, `/mu/` Music & Audio, `/lit/` Books & Writing, `/diy/` DIY & Making
